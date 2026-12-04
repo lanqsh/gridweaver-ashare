@@ -37,6 +37,7 @@ function payload() {
 <template>
   <form class="panel" @submit.prevent="emit('save', payload)">
     <h1>Create strategy</h1>
+    <div class="strategy-fields">
       <StrategyField id="symbol" name="Stock symbol" hint="Enter a Shanghai or Shenzhen A-share code.">
         <input aria-labelledby="symbol-name"
           v-model.trim="form.symbol"
@@ -81,9 +82,19 @@ function payload() {
           required
         />
       </StrategyField>
+    </div>
     <div class="actions">
       <button class="primary">Create strategy</button>
       <button type="button" @click="emit('cancel')">Cancel</button>
     </div>
   </form>
 </template>
+
+<style scoped>
+.strategy-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 16px 32px;
+  margin-bottom: 20px;
+}
+</style>

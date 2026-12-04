@@ -24,14 +24,9 @@ const open = ref(false);
 .strategy-field {
   position: relative;
   display: grid;
-  grid-template-columns: min(40%, 12rem) minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   font-size: 0.93rem;
-}
-:slotted(input) {
-  width: clamp(min(8rem, 100%), 25%, 100%);
 }
 button {
   justify-self: start;
