@@ -22,6 +22,54 @@ The API listens on `127.0.0.1:8090` by default. When Nginx runs on another machi
 
 ## Frontend
 
-With Node.js 22.12+ and npm, run `npm --prefix web install` and `npm --prefix web run build`. Copy the contents of `web/dist/` into the Nginx document root, `/usr/share/nginx/gridweaver-ashare/`. Configure Nginx to serve static files at `/` and forward `/api/` to the backend, preserving the full request path.
+### Install dependencies and build
+
+On the build machine, install Node.js 22.12+ with npm. If you use nvm, run `nvm install 22` and `nvm use 22`. From the repository root, run:
+
+```bash
+node --version
+npm --version
+npm --prefix web install --include=dev
+npm --prefix web run build
+```
+
+Vite writes the production entry page to `web/dist/index.html` and its JavaScript and CSS to `web/dist/assets/`.
+
+### Publish to Nginx
+
+On the Nginx host, run these commands from the repository root. If you built on a different machine, transfer the generated `web/dist/` directory to the Nginx host first and run the commands from the directory containing `web/`.
+
+```bash
+sudo install -d -m 755 /usr/share/nginx/gridweaver-ashare
+sudo cp -a web/dist/. /usr/share/nginx/gridweaver-ashare/
+test -f /usr/share/nginx/gridweaver-ashare/index.html
+```
+
+The `/.` copies the **contents** of `dist` so that `index.html` sits directly under the document root. Nginx serves these files; production does not require a running Vite or Node.js process.
+
+In the HTTPS server block for `lanq.top:9443`, set the document root and route the API separately:
+
+```nginx
+root /usr/share/nginx/gridweaver-ashare;
+index index.html;
+
+location / {
+    try_files $uri $uri/ /index.html;
+}
+
+location /api/ {
+    proxy_pass http://127.0.0.1:8090;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+If the backend is on another machine, replace `127.0.0.1` with its private address. Keep the upstream URL without a trailing slash to preserve `/api/` in the forwarded path. After changing the Nginx configuration, validate it and reload:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Open `https://lanq.top:9443/` and confirm the login page loads. Run `curl -fsS https://lanq.top:9443/api/wire/key` and check that the response contains `publicKey`. For later frontend releases, repeat the dependency, build, and copy steps. Replacing static files does not require an Nginx reload.
 
 Serve the web interface and `/api/` through the same HTTPS reverse proxy. The browser fetches the server public key at `/api/wire/key` and uses libsodium to encrypt requests and authenticate responses. After a server restart, a client with a cached key refreshes it on authentication failure. Review the operation before retrying. Sessions use a Secure, HttpOnly cookie.
