@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(gridweaver_ashare LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(SQLite3 3.38 REQUIRED)
