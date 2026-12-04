@@ -47,38 +47,34 @@ function payload() {
       <StrategyField v-for="([name, hint], field) in prices" :key="field" :id="field" :name="name" :hint="hint">
         <input :aria-labelledby="`${field}-name`"
           v-model="form[field]"
-          type="number"
-          min="0.01"
-          step="0.01"
+          inputmode="decimal"
           required
         />
       </StrategyField>
       <StrategyField id="quantity" name="Lots per level" hint="One lot equals 100 shares.">
         <input aria-labelledby="quantity-name"
           v-model="form.lots"
-          type="number"
-          min="1"
-          step="1"
+          inputmode="numeric"
+          pattern="0*[1-9][0-9]*"
           required
         />
       </StrategyField>
       <StrategyField id="levels" name="Buy levels" hint="Number of buy levels below the reference price (1–5).">
         <input aria-labelledby="levels-name"
           v-model="form.levels"
-          type="number"
-          min="1"
-          max="5"
+          inputmode="numeric"
+          pattern="0*[1-5]"
           required
         />
       </StrategyField>
       <StrategyField id="anchor" name="Initial Price" hint="Reference price for the first buy levels.">
-        <input aria-labelledby="anchor-name" v-model="form.anchor" type="number" min="0.01" step="0.01" required />
+        <input aria-labelledby="anchor-name" v-model="form.anchor" inputmode="decimal" required />
       </StrategyField>
       <StrategyField id="initial" name="Initial holdings" hint="Shares you already own when the strategy starts.">
         <input aria-labelledby="initial-name"
           v-model="form.initial"
-          type="number"
-          min="0"
+          inputmode="numeric"
+          pattern="[0-9]+"
           required
         />
       </StrategyField>
