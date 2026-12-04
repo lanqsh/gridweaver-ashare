@@ -9,3 +9,5 @@ server.properties
 ashare.db
 ashare.db-wal
 ashare.db-shm
+gridweaver-ashare.log
+gridweaver-ashare.log.0

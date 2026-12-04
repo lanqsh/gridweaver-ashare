@@ -5,7 +5,9 @@
 
 namespace {
 void Check(bool condition, const char* reason) {
-  if (!condition) throw std::runtime_error(reason);
+  if (!condition) {
+    throw std::runtime_error(reason);
+  }
 }
 
 template <class F>
@@ -31,29 +33,37 @@ std::string SampleQuote(size_t field = 0, std::string value = "1",
   f.at(field) = value;
   std::string record = shenzhen ? "v_sz000001=\"" : "v_sh600000=\"";
   for (size_t i = 0; i < f.size(); ++i) {
-    if (i) record += '~';
+    if (i) {
+      record += '~';
+    }
     record += f[i];
   }
   return record + "\";\r\n";
 }
-}
 
-int main() try {
-  using namespace market;
+void CheckMarket() {
+  using market::IsTradingMinute;
+  using market::ParseQuote;
+  using market::PushNotification;
+  using market::ShanghaiTimestamp;
+  namespace detail = market::detail;
   for (auto s : {"20261204093000", "20261204113059", "20261204130000",
-                 "20261204150059", "20240229100000"})
+                 "20261204150059", "20240229100000"}) {
     Check(IsTradingMinute(s), "expected trading minute");
+  }
   for (auto s :
        {"20261204092959", "20261204113100", "20261204125959", "20261204150100",
         "20261205100000", "20261206100000", "20260229100000", "20261204096000",
-        "20261204100060", "2026120X100000", ""})
+        "20261204100060", "2026120X100000", ""}) {
     Check(!IsTradingMinute(s), "unexpected trading minute");
-  constexpr auto now = "20261204111715";
+  }
+
+  constexpr auto kNow = "20261204111715";
   auto parse = [&](const std::string& s) {
-    return ParseQuote(s, "sh600000", now);
+    return ParseQuote(s, "sh600000", kNow);
   };
   Check(parse(SampleQuote()) == 1029, "Shanghai price");
-  Check(ParseQuote(SampleQuote(0, "51", true), "sz000001", now) == 1029,
+  Check(ParseQuote(SampleQuote(0, "51", true), "sz000001", kNow) == 1029,
         "Shenzhen price");
   Check(parse(SampleQuote(3, "0.01")) == 1 &&
             parse(SampleQuote(3, "9.8")) == 980 &&
@@ -62,33 +72,47 @@ int main() try {
   Check(parse(SampleQuote(3, "21474836.47")) == 2147483647, "maximum price");
   Check(parse(SampleQuote(30, "20261204111615")) == 1029,
         "previous minute publication");
+
   for (auto price : {"", "0.00", "1.", ".25", "-1", "1e2", "NaN", "1.005",
-                     "21474836.48", "9999999999999"})
+                     "21474836.48", "9999999999999"}) {
     ExpectRejection([&] { parse(SampleQuote(3, price)); });
+  }
   for (auto time : {"20261203111714", "20261204111614", "20261204111716",
-                    "202612041117XX", "20261204092959"})
+                    "202612041117XX", "20261204092959"}) {
     ExpectRejection([&] { parse(SampleQuote(30, time)); });
-  for (auto quantity : {"", "000", "-1", "1e2"})
+  }
+  for (auto quantity : {"", "000", "-1", "1e2"}) {
     ExpectRejection([&] { parse(SampleQuote(6, quantity)); });
+  }
   ExpectRejection([&] { parse(SampleQuote(40, "S")); });
   ExpectRejection([&] { parse(SampleQuote(1, "\x81\x30")); });
   ExpectRejection([&] { parse(SampleQuote(2, "000001")); });
   ExpectRejection([&] { parse(SampleQuote(0, "51")); });
-  ExpectRejection([&] { ParseQuote(SampleQuote(), "sz600000", now); });
+  ExpectRejection([&] { ParseQuote(SampleQuote(), "sz600000", kNow); });
   ExpectRejection([&] { parse(SampleQuote() + SampleQuote()); });
   ExpectRejection([&] { parse("v_sh600000=\"1~name~600000\";"); });
   ExpectRejection([&] { parse(""); });
+
   auto current = ShanghaiTimestamp();
   Check(current.size() == 14 && detail::IsDecimal(current),
         "Shanghai timestamp format");
+
   detail::ValidateReply(R"({"code":200,"message":"success"})");
   for (auto s :
        {"", "null", "[]", "{}", R"({"code":"200"})", R"({"code":200.5})",
-        R"({"code":400,"message":"private-key"})"})
+        R"({"code":400,"message":"private-key"})"}) {
     ExpectRejection([&] { detail::ValidateReply(s); });
+  }
   ExpectRejection([&] { PushNotification("private-key", "\xff", "message"); });
-  return 0;
-} catch (const std::exception& e) {
-  std::cerr << e.what() << '\n';
-  return 1;
+}
+}
+
+int main() {
+  try {
+    CheckMarket();
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
 }

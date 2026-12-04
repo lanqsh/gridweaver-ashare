@@ -3,4 +3,7 @@ http_port=8090
 
 db_path=ashare.db
 
+log_level=debug
+log_file=gridweaver-ashare.log
+
 default_password=

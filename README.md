@@ -20,15 +20,25 @@ Remove `web_root` from older properties files before upgrading. When migrating f
 
 The API listens on `127.0.0.1:8090` by default. When Nginx runs on another machine, bind `host` to the backend's private IP and point the Nginx upstream at that address.
 
+During debugging, the backend logs to the terminal and to `gridweaver-ashare.log` in its working directory. Set `log_level` (default `debug`) and `log_file` in `server.properties` to change verbosity and the file path. When the log exceeds 100 MiB, the logger rotates it and keeps the previous file with a `.0` suffix.
+
 ## Frontend
 
 ### Install dependencies and build
 
-On the build machine, install Node.js 22.12+ with npm. If you use nvm, run `nvm install 22` and `nvm use 22`. From the repository root, run:
+On the build machine, install Node.js 22.12+ with npm. If you use nvm, run `nvm install 22` and `nvm use 22`.
+
+If your shell is in `gridweaver-ashare/web/` (the directory containing `package.json`), run:
 
 ```bash
 node --version
 npm --version
+npm install --include=dev && npm run build
+```
+
+If your shell is in the parent directory, `gridweaver-ashare/`, use `--prefix web`:
+
+```bash
 npm --prefix web install --include=dev
 npm --prefix web run build
 ```

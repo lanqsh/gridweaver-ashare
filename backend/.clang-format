@@ -1,0 +1,7 @@
+BasedOnStyle: Google
+FixNamespaceComments: false
+ColumnLimit: 80
+SeparateDefinitionBlocks: Always
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+InsertBraces: true
