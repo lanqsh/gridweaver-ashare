@@ -12,6 +12,7 @@ Json Strategies::List(int uid) {
   row.Bind(1, uid);
   while (row.Next()) {
     auto strategy = Json::parse(row.Text(1));
+    ash::UpgradeStrategy(strategy);
     strategy["id"] = row.Number(0);
     list.push_back(std::move(strategy));
   }
@@ -42,6 +43,7 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   }
   auto id = row.Number(0);
   auto strategy = Json::parse(row.Text(1));
+  ash::UpgradeStrategy(strategy);
 
   Query previous_request(
       db, "SELECT payload FROM requests WHERE sid=? AND nonce=?");

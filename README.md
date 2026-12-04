@@ -4,6 +4,10 @@ GridWeaver polls Tencent quotes once per minute during weekday trading sessions 
 
 The C++17 service and its tests are in [backend](backend/). The Vue 3 frontend is in [web](web/).
 
+The first valid quote starts the grid. Each new quote checks the previous orders, then places up to N entry levels below the current price and N take-profit levels above it within the configured bounds. Initial holdings are available to sell. Purchases become sellable on the next trading day. When there is a valid TP above the current grid level and estimated holdings are below twice N times the shares per level, one market buy of N levels is suggested and recorded as simulated at the quote price. Confirm the actual fill or mark it missed. Each quote can generate at most one replenishment.
+
+Enter shares per level directly in multiples of 100. Each strategy sends a Bark opening summary on its first valid quote of the trading day. It lists orders priced within 10% above or below that quote, including both endpoints, and reports when none qualify.
+
 ## Backend
 
 Install CMake 3.20+, a C++17 compiler, pkg-config, and development packages for SQLite 3.38+, OpenSSL, libcurl, libsodium 1.0.15+, and nlohmann/json 3.9+. From the repository root, run:

@@ -21,7 +21,7 @@ class Service {
   void Save(std::int64_t id, const Json& state);
 
   void Notify(std::int64_t uid, const Json& before, const Json& state,
-              const std::string& reason);
+              const std::string& reason, bool opening = false);
 
   void Tick(const std::string& now,
             const std::function<market::Quote(std::string, std::string)>& fetch);

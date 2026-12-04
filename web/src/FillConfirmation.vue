@@ -27,7 +27,7 @@ function answer(confirmed) {
   <dialog ref="dialog" aria-labelledby="fill-question" @cancel.prevent>
     <h2 id="fill-question">Did this order fill?</h2>
     <p>{{ strategy.config.symbol }} · Strategy #{{ strategy.id }} · {{ fill.time }}</p>
-    <p>{{ fill.side === 'buy' ? 'Buy' : 'Sell' }} {{ fill.quantity }} shares at {{ yuan(fill.price) }} CNY</p>
+    <p>{{ fill.kind === 'market' ? 'Market replenishment' : fill.side === 'buy' ? 'Buy' : 'Sell' }} {{ fill.quantity }} shares at {{ yuan(fill.price) }} CNY</p>
     <form @submit.prevent="answer(true)">
       <fieldset :disabled="busy">
         <label>Actual fill price (CNY)<input v-model="price" type="number" min="0.01" step="0.01" required /></label>

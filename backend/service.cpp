@@ -35,21 +35,36 @@ void Service::Save(std::int64_t id, const Json& state) {
 }
 
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
-            const std::string& reason) {
+            const std::string& reason, bool opening) {
   std::string body;
-  for (const auto& old : before.at("orders")) {
-    const auto& orders = state.at("orders");
-    if (std::find(orders.begin(), orders.end(), old) == orders.end()) {
-      body += "Review previous order: " + FormatOrder(old) + "\n";
+  for (auto i = before.at("trades").size(); i < state.at("trades").size(); ++i) {
+    const auto& fill = state.at("trades").at(i);
+    if (fill.value("kind", "") == "market") {
+      body += "Market replenishment: buy " + std::to_string(fill.at("quantity").get<int>()) +
+              " shares (reference " + FormatYuan(fill.at("price")) + " CNY). Confirm actual fill.\n";
+    }
+  }
+  if (!opening) {
+    for (const auto& old : before.at("orders")) {
+      const auto& orders = state.at("orders");
+      if (std::find(orders.begin(), orders.end(), old) == orders.end()) {
+        body += "Review previous order: " + FormatOrder(old) + "\n";
+      }
     }
   }
 
-  body += "Current recommendations:\n";
+  const auto reference = opening ? state.at("last_price").get<int>() : 0;
+  body += opening ? "Orders within +/-10% of " + FormatYuan(reference) + " CNY:\n"
+                  : "Current recommendations:\n";
+  bool listed = false;
   for (const auto& order : state.at("orders")) {
+    const auto price = order.at("price").get<int>();
+    if (opening && (10LL * price < 9LL * reference || 10LL * price > 11LL * reference)) continue;
     body += FormatOrder(order) + "\n";
+    listed = true;
   }
-  if (state.at("orders").empty()) {
-    body += "No open orders";
+  if (!listed) {
+    body += opening ? "No orders in this range" : "No open orders";
   }
 
   auto title =
@@ -141,7 +156,7 @@ void Service::Tick(const std::string& now,
                opening && filled ? "Opening orders and simulated fills"
                : filled          ? "Simulated fill"
                : opening         ? "Opening orders"
-                                 : "Updated orders");
+                                 : "Updated orders", opening);
       }
 
       Query(database_,

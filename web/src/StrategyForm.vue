@@ -8,8 +8,7 @@ const form = reactive({
   lower: '',
   upper: '',
   step: '',
-  anchor: '',
-  lots: '',
+  quantity: '100',
   levels: '',
   initial: '',
 });
@@ -21,16 +20,13 @@ const prices = {
 function payload() {
   const data = {
     symbol: form.symbol.trim(),
-    quantity: integer(form.lots) * 100,
-    anchor: cents(form.anchor),
+    quantity: integer(form.quantity),
     levels: integer(form.levels),
     initial: integer(form.initial, 0),
   };
   for (const field of Object.keys(prices)) data[field] = cents(form[field]);
   if (data.upper <= data.lower)
     throw new Error('Upper bound must exceed lower bound.');
-  if (data.anchor < data.lower || data.anchor > data.upper)
-    throw new Error('Initial Price must lie within the price range.');
   return data;
 }
 </script>
@@ -51,24 +47,21 @@ function payload() {
           required
         />
       </StrategyField>
-      <StrategyField id="quantity" name="Lots per level" hint="One lot equals 100 shares.">
+      <StrategyField id="quantity" name="Shares per level" hint="Enter a multiple of 100 shares.">
         <input aria-labelledby="quantity-name"
-          v-model="form.lots"
+          v-model="form.quantity"
           inputmode="numeric"
-          pattern="0*[1-9][0-9]*"
+          pattern="0*[1-9][0-9]*00"
           required
         />
       </StrategyField>
-      <StrategyField id="levels" name="Buy levels" hint="Number of buy levels below the reference price (1–5).">
+      <StrategyField id="levels" name="Grid levels" hint="Levels per side (1–5). Below two groups of holdings, buy one group at market.">
         <input aria-labelledby="levels-name"
           v-model="form.levels"
           inputmode="numeric"
           pattern="0*[1-5]"
           required
         />
-      </StrategyField>
-      <StrategyField id="anchor" name="Initial Price" hint="Reference price for the first buy levels.">
-        <input aria-labelledby="anchor-name" v-model="form.anchor" inputmode="decimal" required />
       </StrategyField>
       <StrategyField id="initial" name="Initial holdings" hint="Shares you already own when the strategy starts.">
         <input aria-labelledby="initial-name"

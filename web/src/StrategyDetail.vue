@@ -16,12 +16,11 @@ const configName = {
   lower: 'Lower bound (CNY)',
   upper: 'Upper bound (CNY)',
   step: 'Spacing (CNY)',
-  anchor: 'Anchor (CNY)',
   quantity: 'Shares per level',
   levels: 'Levels',
   initial: 'Initial holdings',
 };
-const priceFields = ['lower', 'upper', 'step', 'anchor'];
+const priceFields = ['lower', 'upper', 'step'];
 let previousBody, requestId;
 async function edit(row, status = 'confirmed', existing = false) {
   previousBody = undefined;
@@ -90,6 +89,7 @@ function payload() {
       v-for="(title, key) in {
         confirmed: 'Confirmed holdings',
         estimated: 'Estimated holdings',
+        sellable: 'Estimated sellable today',
       }"
       :key="key"
       class="panel"
@@ -112,9 +112,6 @@ function payload() {
   </section>
   <p v-if="strategy.orders.some((o) => o.quantity % 100)">
     Orders include odd lots. Check the quantity your broker accepts.
-  </p>
-  <p v-if="strategy.trades.some((t) => t.unmatched)" role="alert">
-    A recorded trade exceeds its grid quantity. Check the side and buy level.
   </p>
   <form
     v-if="form"
@@ -180,7 +177,7 @@ function payload() {
     <p v-if="!strategy.trades?.length">No trades yet.</p>
     <div v-for="t in strategy.trades" :key="t.id" class="row">
       <div>
-        <strong>{{ sideName[t.side] }} {{ yuan(t.price) }} CNY</strong
+        <strong>{{ t.kind === 'market' ? 'Market replenishment' : sideName[t.side] }} {{ yuan(t.price) }} CNY</strong
         ><small>{{ t.time }} · #{{ t.id }}</small>
       </div>
       <span>Buy level {{ yuan(t.level) }} · {{ t.quantity }} shares</span
