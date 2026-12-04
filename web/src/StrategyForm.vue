@@ -2,14 +2,14 @@
 import {reactive} from 'vue';
 import {cents, integer} from './api.js';
 import StrategyField from './StrategyField.vue';
-const emit = defineEmits(['save']);
+const emit = defineEmits(['save', 'cancel']);
 const form = reactive({
   symbol: '',
   lower: '',
   upper: '',
   step: '',
   anchor: '',
-  quantity: 100,
+  lots: 1,
   levels: 1,
   initial: 0,
 });
@@ -17,12 +17,12 @@ const prices = {
   lower: ['Lower bound', 'Lowest allowed buy price.'],
   upper: ['Upper bound', 'Highest allowed sell price.'],
   step: ['Grid spacing', 'Price difference between adjacent levels.'],
-  anchor: ['Initial Price', 'Reference price for the first buy levels.'],
 };
 function payload() {
   const data = {
     symbol: form.symbol.trim(),
-    quantity: integer(form.quantity),
+    quantity: integer(form.lots) * 100,
+    anchor: cents(form.anchor),
     levels: integer(form.levels),
     initial: integer(form.initial, 0),
   };
@@ -44,7 +44,7 @@ function payload() {
           placeholder="600000"
         />
       </StrategyField>
-      <StrategyField v-for="([name, hint], field) in prices" :key="field" :id="field" :name="`${name} (CNY)`" :hint="hint">
+      <StrategyField v-for="([name, hint], field) in prices" :key="field" :id="field" :name="name" :hint="hint">
         <input :aria-labelledby="`${field}-name`"
           v-model="form[field]"
           type="number"
@@ -53,12 +53,12 @@ function payload() {
           required
         />
       </StrategyField>
-      <StrategyField id="quantity" name="Shares per level" hint="Shares per grid level, in multiples of 100.">
+      <StrategyField id="quantity" name="Lots per level" hint="One lot equals 100 shares.">
         <input aria-labelledby="quantity-name"
-          v-model="form.quantity"
+          v-model="form.lots"
           type="number"
-          min="100"
-          step="100"
+          min="1"
+          step="1"
           required
         />
       </StrategyField>
@@ -71,7 +71,10 @@ function payload() {
           required
         />
       </StrategyField>
-      <StrategyField id="initial" name="Initial holdings (shares)" hint="Shares you already own when the strategy starts.">
+      <StrategyField id="anchor" name="Initial Price" hint="Reference price for the first buy levels.">
+        <input aria-labelledby="anchor-name" v-model="form.anchor" type="number" min="0.01" step="0.01" required />
+      </StrategyField>
+      <StrategyField id="initial" name="Initial holdings" hint="Shares you already own when the strategy starts.">
         <input aria-labelledby="initial-name"
           v-model="form.initial"
           type="number"
@@ -81,6 +84,7 @@ function payload() {
       </StrategyField>
     <div class="actions">
       <button class="primary">Create strategy</button>
+      <button type="button" @click="emit('cancel')">Cancel</button>
     </div>
   </form>
 </template>

@@ -24,12 +24,15 @@ const open = ref(false);
 .strategy-field {
   position: relative;
   display: grid;
-  gap: 5px;
+  grid-template-columns: min(40%, 12rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
   margin-bottom: 12px;
   font-size: 0.93rem;
 }
 button {
   justify-self: start;
+  text-align: left;
   padding: 0;
   min-height: 0;
   background: transparent;
