@@ -14,7 +14,7 @@ const open = ref(false);
       @mouseleave="open = false"
       @blur="open = false"
       @keydown.esc="open = false"
-    >{{ name }}</button>
+    ><span>{{ name }}</span></button>
     <span v-if="open" :id="`${id}-hint`" role="tooltip">{{ hint }}</span>
     <slot />
   </div>
@@ -37,8 +37,11 @@ button {
   min-height: 0;
   background: transparent;
   border: 0;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
+}
+button span {
+  padding-bottom: 2px;
+  background: repeating-linear-gradient(to right, currentColor 0 2px, transparent 2px 4px)
+    left bottom / 100% 1px no-repeat;
 }
 [role='tooltip'] {
   position: absolute;

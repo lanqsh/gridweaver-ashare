@@ -41,7 +41,6 @@ function payload() {
         <input aria-labelledby="symbol-name"
           v-model.trim="form.symbol"
           required
-          placeholder="600000"
         />
       </StrategyField>
       <StrategyField v-for="([name, hint], field) in prices" :key="field" :id="field" :name="name" :hint="hint">
