@@ -3,12 +3,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <regex>
 #include <thread>
 
 #include "auth.hpp"
 #include "market.hpp"
 #include "service.hpp"
+#include "wire_crypto.h"
 
 using Request = httplib::Request;
 using Response = httplib::Response;
@@ -37,8 +39,6 @@ static Json CurrentUser(Database& db, const Request& req, bool admin = false) {
           {"bark_enabled", bool(row.Number(3))}};
 }
 static Json ReadInput(const Request& req) {
-  if (req.get_header_value("Content-Type").find("application/json") != 0)
-    throw HttpError(415, "Expected a JSON request.");
   auto body = Json::parse(req.body);
   if (!body.is_object()) throw HttpError(400, "Expected a JSON object.");
   return body;
@@ -63,16 +63,13 @@ static const char* GetSetting(const char* name, const char* fallback) {
 
 static void RegisterRoutes(httplib::Server& http, Service& svc) {
   auto& db = svc.db;
-  http.set_payload_max_length(65536);
+  static const wire::KeyPair server_key;
+  http.set_payload_max_length(131072);
   http.set_pre_routing_handler([](const Request& req, Response& res) {
     if (req.path.rfind("/api/", 0) == 0)
       res.set_header("Cache-Control", "no-store");
     res.set_header("X-Content-Type-Options", "nosniff");
-    if (req.method != "GET" &&
-        (req.get_header_value("Sec-Fetch-Site") == "cross-site" ||
-         (req.method != "DELETE" &&
-          req.get_header_value("Content-Type").find("application/json") !=
-              0))) {
+    if (req.get_header_value("Sec-Fetch-Site") == "cross-site") {
       res.status = 403;
       res.set_content(R"({"error":"Invalid request origin or content type."})",
                       "application/json");
@@ -80,10 +77,32 @@ static void RegisterRoutes(httplib::Server& http, Service& svc) {
     }
     return httplib::Server::HandlerResponse::Unhandled;
   });
+  http.Get("/api/wire/key", [](const Request&, Response& res) {
+    res.set_content(Json{{"publicKey", server_key.publicKey()}}.dump(),
+                    "application/json");
+  });
   auto api = [&svc](auto handler) {
-    return [&svc, handler](const Request& req, Response& res) {
+    return [&svc, handler](const Request& encrypted, Response& res) {
       Json result;
+      std::optional<wire::Keys> keys;
+      const auto binding = encrypted.method + "\n" + encrypted.path;
       try {
+        keys.emplace(server_key.server(encrypted.get_header_value("X-Wire-Key")));
+        const bool header = encrypted.method == "GET" || encrypted.method == "DELETE";
+        if (encrypted.target != encrypted.path || encrypted.has_header("Authorization") ||
+            encrypted.get_header_value_count("X-Wire-Key") != 1 ||
+            encrypted.get_header_value_count("X-Wire-Data") != (header ? 1u : 0u) ||
+            (header ? !encrypted.body.empty() : encrypted.get_header_value("Content-Type") != "text/plain"))
+          throw HttpError(400, "Invalid encrypted request.");
+        auto packet = Json::parse(wire::open(keys->rx,
+            header ? encrypted.get_header_value("X-Wire-Data") : encrypted.body,
+            "gw1/request\n" + binding));
+        if (packet.at("query") != "" || packet.at("token") != "")
+          throw HttpError(400, "Unsupported request fields.");
+        Request req = encrypted;
+        req.body = packet.at("body").get<std::string>();
+        if (req.body.size() > 65536 || (header && !req.body.empty()))
+          throw HttpError(400, "Invalid request body.");
         std::lock_guard lock(svc.mutex);
         result = handler(req, res);
       } catch (const HttpError& e) {
@@ -100,7 +119,14 @@ static void RegisterRoutes(httplib::Server& http, Service& svc) {
         res.status = 500;
         result = {{"error", "Server error."}};
       }
-      res.set_content(result.dump(), "application/json; charset=utf-8");
+      if (!keys) {
+        res.status = 400;
+        res.set_content("Invalid encrypted request.", "text/plain");
+        return;
+      }
+      if (res.status < 0) res.status = 200;
+      res.set_content(wire::seal(keys->tx, result.dump(), "gw1/response\n" +
+          binding + "\n" + std::to_string(res.status)), "text/plain");
     };
   };
   http.Post(
@@ -119,9 +145,7 @@ static void RegisterRoutes(httplib::Server& http, Service& svc) {
         res.set_header(
             "Set-Cookie",
             "ash_session=" + sid +
-                "; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800" +
-                (std::getenv("ASHARE_SECURE_COOKIE") ? std::string("; Secure")
-                                                     : ""));
+                "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800");
         return Json::object();
       }));
   http.Post("/api/logout", api([&db](const Request& req, Response& res) {
@@ -130,7 +154,7 @@ static void RegisterRoutes(httplib::Server& http, Service& svc) {
                   .Next();
               res.set_header(
                   "Set-Cookie",
-                  "ash_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+                  "ash_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
               return Json::object();
             }));
   http.Get("/api/me", api([&db](const Request& req, Response&) {

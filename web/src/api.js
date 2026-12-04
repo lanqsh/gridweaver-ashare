@@ -1,23 +1,28 @@
+import {decryptResponse, discardRequest, encryptRequest} from './wire.js';
+
 export async function api(path, method = 'GET', data) {
+  const config = await encryptRequest({
+    baseURL: '/api', url: `/${path}`, method: method.toLowerCase(), data,
+    headers: new Headers(),
+  });
   let response;
+  let text;
   try {
     response = await fetch(`/api/${path}`, {
       method,
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: data === undefined ? {} : {'Content-Type': 'application/json'},
-      body: JSON.stringify(data),
+      headers: config.headers,
+      body: config.data,
+      mode: 'same-origin',
+      redirect: 'error',
     });
+    text = await response.text();
   } catch {
+    discardRequest(config);
     throw new Error('Connection failed. Check your network and try again.');
   }
-  const text = await response.text();
-  let value;
-  try {
-    value = text.trim() ? JSON.parse(text) : null;
-  } catch {
-    if (response.ok) throw new Error('Invalid server response.');
-  }
+  const {data: value} = await decryptResponse({config, status: response.status, data: text});
   if (!response.ok) {
     const error = new Error(
       value?.error || `Request failed (HTTP ${response.status}).`,
