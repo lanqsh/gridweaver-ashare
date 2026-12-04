@@ -6,3 +6,6 @@ server.properties
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+ashare.db
+ashare.db-wal
+ashare.db-shm

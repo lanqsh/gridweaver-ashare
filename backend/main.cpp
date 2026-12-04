@@ -67,7 +67,7 @@ static std::string TrimSetting(const std::string& text) {
 
 static Json LoadSettings() {
   Json settings = {{"host", "127.0.0.1"}, {"http_port", "8090"},
-                   {"db_path", "ashare.sqlite3"}, {"web_root", "web/dist"},
+                   {"db_path", "ashare.db"}, {"web_root", "web/dist"},
                    {"default_password", ""}};
   if (std::filesystem::exists("server.properties")) {
     std::ifstream file("server.properties");

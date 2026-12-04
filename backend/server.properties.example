@@ -1,7 +1,7 @@
 host=127.0.0.1
 http_port=8090
 
-db_path=ashare.sqlite3
+db_path=ashare.db
 web_root=web/dist
 
 default_password=
