@@ -119,11 +119,7 @@ void Logger::Log(LogLevel level, const std::string& message, const char* file,
             1000;
   auto timer = std::chrono::system_clock::to_time_t(now);
   std::tm tm_buf;
-#ifdef _WIN32
-  localtime_s(&tm_buf, &timer);
-#else
   localtime_r(&timer, &tm_buf);
-#endif
 
   std::ostringstream oss;
   oss << std::put_time(&tm_buf, "%Y-%m-%d %H:%M:%S");

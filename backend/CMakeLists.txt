@@ -26,9 +26,6 @@ target_include_directories(ashare PRIVATE ${http_SOURCE_DIR})
 target_link_libraries(ashare PRIVATE
   SQLite::SQLite3 OpenSSL::Crypto CURL::libcurl nlohmann_json::nlohmann_json
   Threads::Threads PkgConfig::SODIUM)
-if(WIN32)
-  target_link_libraries(ashare PRIVATE ws2_32 crypt32)
-endif()
 include(CTest)
 if(BUILD_TESTING)
   foreach(module engine market)

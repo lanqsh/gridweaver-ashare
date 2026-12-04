@@ -165,12 +165,7 @@ inline std::string ShanghaiTimestamp() {
   auto shifted =
       system_clock::to_time_t(system_clock::now() + std::chrono::hours(8));
   std::tm local{};
-#ifdef _WIN32
-  const bool converted = gmtime_s(&local, &shifted) == 0;
-#else
-  const bool converted = gmtime_r(&shifted, &local) != nullptr;
-#endif
-  if (!converted) {
+  if (gmtime_r(&shifted, &local) == nullptr) {
     throw std::runtime_error("clock conversion failed");
   }
 
