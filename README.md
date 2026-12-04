@@ -13,10 +13,12 @@ npm --prefix web install
 npm --prefix web run build
 cmake -S backend -B build
 cmake --build build --target ashare
-install -m 600 backend/ashare.json.example ashare.json
+install -m 600 backend/server.properties.example server.properties
 ```
 
-Copy the example only during initial setup. Edit `ashare.json`, set `admin_password` to a unique password (8 to 256 bytes), then run `./build/ashare` with no arguments. After the first successful launch you can clear `admin_password`. The service reads its configuration and resolves relative paths from its working directory. For systemd, set `WorkingDirectory` to that directory.
+Copy the example only during initial setup. Edit `server.properties`, set `default_password` to a unique password (8 to 256 bytes), then run `./build/ashare` with no arguments. After the first successful launch you can clear `default_password`. The service reads its configuration and resolves relative paths from its working directory. For systemd, set `WorkingDirectory` to that directory.
+
+When migrating from `ashare.json`, copy `host` and `web_root` unchanged and map `port`, `database`, and `admin_password` to `http_port`, `db_path`, and `default_password`. Use one unquoted `key=value` pair per line.
 
 The default listener is `127.0.0.1:8090`. When Nginx runs on another machine, set `host` to the backend's private IP and `web_root` to an empty string for API-only mode. Existing `ASHARE_HOST`, `ASHARE_PORT`, `ASHARE_DB`, `ASHARE_WEB`, and `ASHARE_ADMIN_PASSWORD` environment variables override the corresponding file settings when nonempty.
 

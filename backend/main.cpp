@@ -59,35 +59,48 @@ static void AddUser(Database& db, const std::string& name,
       .Bind(3, admin)
       .Next();
 }
+static std::string TrimSetting(const std::string& text) {
+  auto first = text.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
 static Json LoadSettings() {
-  Json settings = {{"host", "127.0.0.1"}, {"port", 8090},
-                   {"database", "ashare.sqlite3"}, {"web_root", "web/dist"},
-                   {"admin_password", ""}};
-  if (std::filesystem::exists("ashare.json")) {
-    std::ifstream file("ashare.json");
-    if (!file) throw std::runtime_error("Cannot read ashare.json");
-    auto config = Json::parse(file, nullptr, false);
-    if (!config.is_object()) throw std::runtime_error("Expected a JSON object in ashare.json");
-    for (const auto& [key, value] : config.items()) {
-      if (!settings.contains(key) ||
-          !(key == "port" ? value.is_number_integer() : value.is_string()))
-        throw std::runtime_error("Unknown setting or invalid type in ashare.json");
-      settings[key] = value;
+  Json settings = {{"host", "127.0.0.1"}, {"http_port", "8090"},
+                   {"db_path", "ashare.sqlite3"}, {"web_root", "web/dist"},
+                   {"default_password", ""}};
+  if (std::filesystem::exists("server.properties")) {
+    std::ifstream file("server.properties");
+    if (!file) throw std::runtime_error("Cannot read server.properties");
+    std::string line;
+    size_t line_number = 0;
+    while (std::getline(file, line)) {
+      ++line_number;
+      line = TrimSetting(line);
+      if (line.empty() || line.front() == '#') continue;
+      auto separator = line.find('=');
+      auto key = TrimSetting(line.substr(0, separator));
+      if (separator == std::string::npos || !settings.contains(key))
+        throw std::runtime_error("Invalid setting in server.properties at line " +
+                                 std::to_string(line_number));
+      settings[key] = TrimSetting(line.substr(separator + 1));
     }
+    if (file.bad()) throw std::runtime_error("Cannot read server.properties");
+  } else if (std::filesystem::exists("ashare.json")) {
+    throw std::runtime_error("Migrate ashare.json to server.properties before starting");
   }
   for (const auto& [key, env] : {std::pair{"host", "ASHARE_HOST"},
-                                 {"database", "ASHARE_DB"}, {"web_root", "ASHARE_WEB"},
-                                 {"admin_password", "ASHARE_ADMIN_PASSWORD"}}) {
+                                 {"db_path", "ASHARE_DB"}, {"web_root", "ASHARE_WEB"},
+                                 {"http_port", "ASHARE_PORT"},
+                                 {"default_password", "ASHARE_ADMIN_PASSWORD"}}) {
     if (const char* value = std::getenv(env); value && *value) settings[key] = value;
   }
-  if (const char* port = std::getenv("ASHARE_PORT"); port && *port) {
-    std::string text(port);
-    if (text.size() > 5 || text.find_first_not_of("0123456789") != std::string::npos)
-      throw std::runtime_error("Invalid ASHARE_PORT");
-    settings["port"] = std::stoi(text);
-  }
-  if (settings.at("port") < 1 || settings.at("port") > 65535 ||
-      settings.at("host") == "" || settings.at("database") == "")
+  auto text = settings.at("http_port").get<std::string>();
+  if (text.empty() || text.size() > 5 || text.find_first_not_of("0123456789") != std::string::npos)
+    throw std::runtime_error("Invalid http_port");
+  settings["http_port"] = std::stoi(text);
+  if (settings.at("http_port") < 1 || settings.at("http_port") > 65535 ||
+      settings.at("host") == "" || settings.at("db_path") == "")
     throw std::runtime_error("Invalid host, port, or database setting");
   return settings;
 }
@@ -323,14 +336,14 @@ int main() {
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
       throw std::runtime_error("curl init failed");
     const Json settings = LoadSettings();
-    Service svc(settings.at("database").get_ref<const std::string&>().c_str());
+    Service svc(settings.at("db_path").get_ref<const std::string&>().c_str());
     {
       Query count(svc.db, "SELECT count(*) FROM users");
       count.Next();
       if (!count.Number(0)) {
-        if (settings.at("admin_password") == "")
-          throw std::runtime_error("Set admin_password in ashare.json before first launch");
-        AddUser(svc.db, "admin", settings.at("admin_password").get<std::string>(), true);
+        if (settings.at("default_password") == "")
+          throw std::runtime_error("Set default_password in server.properties before first launch");
+        AddUser(svc.db, "admin", settings.at("default_password").get<std::string>(), true);
       }
     }
     httplib::Server http;
@@ -339,7 +352,7 @@ int main() {
     if (!web_root.empty() && !http.set_mount_point("/", web_root))
       throw std::runtime_error("Cannot mount configured web_root");
     if (!http.bind_to_port(settings.at("host").get<std::string>(),
-                           settings.at("port").get<int>()))
+                           settings.at("http_port").get<int>()))
       throw std::runtime_error("cannot bind port");
     std::atomic<bool> running{true};
     std::thread polling([&] {

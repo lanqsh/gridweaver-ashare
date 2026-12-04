@@ -1,7 +1,0 @@
-{
-  "host": "127.0.0.1",
-  "port": 8090,
-  "database": "ashare.sqlite3",
-  "web_root": "web/dist",
-  "admin_password": ""
-}
