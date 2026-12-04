@@ -1,10 +1,6 @@
-#pragma once
+#include "routes.h"
 
-#include "accounts.hpp"
-#include "encrypted_api.hpp"
-#include "strategies.hpp"
-
-inline void RegisterAccountRoutes(httplib::Server& http, EncryptedApi& api, Accounts& accounts) {
+void RegisterAccountRoutes(httplib::Server& http, EncryptedApi& api, Accounts& accounts) {
   http.Post(
       "/api/login", api.Wrap([&accounts](const Request& request, Response& response) {
         auto sid = accounts.Login(ReadInput(request));
@@ -63,7 +59,7 @@ inline void RegisterAccountRoutes(httplib::Server& http, EncryptedApi& api, Acco
 
 }
 
-inline void RegisterStrategyRoutes(httplib::Server& http, EncryptedApi& api,
+void RegisterStrategyRoutes(httplib::Server& http, EncryptedApi& api,
                                    Accounts& accounts, Strategies& strategies) {
   http.Get("/api/strategies", api.Wrap([&accounts, &strategies](const Request& request, Response&) {
              auto user = accounts.CurrentUser(SessionToken(request));

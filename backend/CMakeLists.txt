@@ -24,23 +24,20 @@ FetchContent_GetProperties(http)
 if(NOT http_POPULATED)
   FetchContent_Populate(http)
 endif()
-add_executable(ashare main.cpp logger.cpp)
+add_library(ashare_core STATIC db.cpp engine.cpp logger.cpp market.cpp service.cpp)
+target_include_directories(ashare_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(ashare_core PUBLIC SQLite::SQLite3 CURL::libcurl
+  nlohmann_json::nlohmann_json Threads::Threads)
+add_executable(ashare main.cpp accounts.cpp auth.cpp background_workers.cpp
+  encrypted_api.cpp request_error.cpp routes.cpp settings.cpp strategies.cpp)
 target_include_directories(ashare PRIVATE ${http_SOURCE_DIR})
 target_link_libraries(ashare PRIVATE
-  SQLite::SQLite3 OpenSSL::Crypto CURL::libcurl nlohmann_json::nlohmann_json
-  Threads::Threads PkgConfig::SODIUM)
+  ashare_core OpenSSL::Crypto PkgConfig::SODIUM)
 include(CTest)
 if(BUILD_TESTING)
-  foreach(module engine market)
+  foreach(module engine market service)
     add_executable(${module}_test tests/${module}_test.cpp)
-    target_include_directories(${module}_test PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(${module}_test PRIVATE
-      nlohmann_json::nlohmann_json CURL::libcurl)
+    target_link_libraries(${module}_test PRIVATE ashare_core)
     add_test(NAME ${module} COMMAND ${module}_test)
   endforeach()
-  add_executable(service_test tests/service_test.cpp logger.cpp)
-  target_link_libraries(service_test PRIVATE
-    nlohmann_json::nlohmann_json SQLite::SQLite3 Threads::Threads CURL::libcurl)
-  add_test(NAME service COMMAND service_test)
 endif()

@@ -1,15 +1,12 @@
-#ifndef GRIDWEAVER_ASHARE_BACKEND_AUTH_HPP_
-#define GRIDWEAVER_ASHARE_BACKEND_AUTH_HPP_
+#include "auth.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
-
 #include <array>
 #include <stdexcept>
-#include <string>
 
-inline std::string HexBytes(const unsigned char* data, size_t size) {
+static std::string HexBytes(const unsigned char* data, size_t size) {
   constexpr char kHexDigits[] = "0123456789abcdef";
   std::string result;
   for (size_t i = 0; i < size; ++i) {
@@ -19,7 +16,7 @@ inline std::string HexBytes(const unsigned char* data, size_t size) {
   return result;
 }
 
-inline std::string RandomToken() {
+std::string RandomToken() {
   std::array<unsigned char, 32> bytes{};
   if (RAND_bytes(bytes.data(), bytes.size()) != 1) {
     throw std::runtime_error("random generator failed");
@@ -27,7 +24,7 @@ inline std::string RandomToken() {
   return HexBytes(bytes.data(), bytes.size());
 }
 
-inline std::string HashPassword(const std::string& password,
+std::string HashPassword(const std::string& password,
                                 const std::string& salt) {
   if (password.size() < 8 || password.size() > 256) {
     throw std::invalid_argument("Passwords must be 8 to 256 bytes long.");
@@ -43,7 +40,7 @@ inline std::string HashPassword(const std::string& password,
   return salt + ":" + HexBytes(hash.data(), hash.size());
 }
 
-inline bool PasswordMatches(const std::string& password,
+bool PasswordMatches(const std::string& password,
                             const std::string& stored) {
   if (password.size() < 8 || password.size() > 256) {
     return false;
@@ -53,5 +50,3 @@ inline bool PasswordMatches(const std::string& password,
   return candidate.size() == stored.size() &&
          CRYPTO_memcmp(candidate.data(), stored.data(), stored.size()) == 0;
 }
-
-#endif

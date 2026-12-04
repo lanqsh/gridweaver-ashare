@@ -1,4 +1,4 @@
-#pragma once
+#include "settings.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -6,7 +6,7 @@
 #include <utility>
 #include <nlohmann/json.hpp>
 
-inline std::string TrimSetting(const std::string& text) {
+static std::string TrimSetting(const std::string& text) {
   auto first = text.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) {
     return {};
@@ -14,7 +14,7 @@ inline std::string TrimSetting(const std::string& text) {
   return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
-inline nlohmann::json LoadSettings() {
+Settings Settings::Load() {
   nlohmann::json settings = {{"host", "127.0.0.1"},
                    {"http_port", "8090"},
                    {"db_path", "ashare.db"},
@@ -72,5 +72,6 @@ inline nlohmann::json LoadSettings() {
       settings.at("host") == "" || settings.at("db_path") == "") {
     throw std::runtime_error("Invalid host, port, or database setting");
   }
-  return settings;
+  return {settings.at("host"), settings.at("http_port"), settings.at("db_path"),
+          settings.at("log_level"), settings.at("log_file"), settings.at("default_password")};
 }

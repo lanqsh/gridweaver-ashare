@@ -1,31 +1,25 @@
-#ifndef GRIDWEAVER_ASHARE_BACKEND_MARKET_HPP_
-#define GRIDWEAVER_ASHARE_BACKEND_MARKET_HPP_
+#include "market.h"
 
 #include <curl/curl.h>
-
 #include <array>
 #include <charconv>
 #include <chrono>
-#include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <limits>
-#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
-#include <string>
-#include <string_view>
 
 namespace market {
-namespace detail {
-using View = std::string_view;
 
-inline bool IsDecimal(View text) {
+namespace detail {
+
+bool IsDecimal(View text) {
   return !text.empty() && text.find_first_not_of("0123456789") == View::npos;
 }
 
-inline int Number(View text) {
+static int Number(View text) {
   int value = 0;
   for (char c : text) {
     value = value * 10 + (c - '0');
@@ -33,7 +27,7 @@ inline int Number(View text) {
   return value;
 }
 
-inline int SessionSeconds(View text) {
+static int SessionSeconds(View text) {
   if (text.size() != 14 || !IsDecimal(text)) {
     return -1;
   }
@@ -68,13 +62,13 @@ inline int SessionSeconds(View text) {
   return minute * 60 + second;
 }
 
-inline bool IsValidSymbol(View text) {
+static bool IsValidSymbol(View text) {
   return text.size() == 8 &&
          (text.substr(0, 2) == "sh" || text.substr(0, 2) == "sz") &&
          IsDecimal(text.substr(2));
 }
 
-inline int ParseCents(View text) {
+static int ParseCents(View text) {
   auto dot = text.find('.');
   auto whole = text.substr(0, dot);
   auto fraction = dot == View::npos ? View{} : text.substr(dot + 1);
@@ -94,7 +88,7 @@ inline int ParseCents(View text) {
   return yuan * 100 + fen;
 }
 
-inline size_t ReceiveBody(char* data, size_t size, size_t count,
+static size_t ReceiveBody(char* data, size_t size, size_t count,
                           void* target) noexcept {
   auto& out = *static_cast<std::string*>(target);
   constexpr size_t kMaxBodySize = 65536;
@@ -109,7 +103,7 @@ inline size_t ReceiveBody(char* data, size_t size, size_t count,
   return size * count;
 }
 
-inline std::string RequestBody(const std::string& url,
+static std::string RequestBody(const std::string& url,
                                const std::string* payload = nullptr) {
   std::string response;
   using Headers = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
@@ -153,16 +147,17 @@ inline std::string RequestBody(const std::string& url,
   return response;
 }
 
-inline void ValidateReply(View raw) {
+void ValidateReply(View raw) {
   auto reply = nlohmann::json::parse(raw.begin(), raw.end(), nullptr, false);
   auto code = reply.find("code");
   if (code == reply.end() || !code->is_number_integer() || *code != 200) {
     throw std::runtime_error("Bark rejected notification");
   }
 }
+
 }
 
-inline std::string ShanghaiTimestamp() {
+std::string ShanghaiTimestamp() {
   using std::chrono::system_clock;
   auto shifted =
       system_clock::to_time_t(system_clock::now() + std::chrono::hours(8));
@@ -178,48 +173,31 @@ inline std::string ShanghaiTimestamp() {
   return out;
 }
 
-inline bool IsTradingMinute(std::string stamp) {
+bool IsTradingMinute(std::string stamp) {
   return detail::SessionSeconds(stamp) >= 0;
 }
 
-struct Quote {
-  int price;
-  std::uint64_t volume;
-  std::string rejection;
-};
-
-class VolumeMonitor {
- public:
-  using Volumes = std::map<std::string, std::uint64_t>;
-
-  bool IsClosed(const std::string& now, const Volumes& volumes, size_t monitored) {
-    int seconds = detail::SessionSeconds(now);
-    int minute = seconds / 60;
-    auto day = now.substr(0, 8);
-    if (day != day_ || minute != minute_ + 1) {
-      equal_checks_ = 0;
-    }
-    day_ = day;
-    minute_ = minute;
-    if (volumes.empty() || volumes.size() != monitored || seconds < 0) {
-      equal_checks_ = 0;
-    } else if (equal_checks_ == 0 || volumes != previous_) {
-      previous_ = volumes;
-      equal_checks_ = 1;
-    } else if (equal_checks_ < 10) {
-      ++equal_checks_;
-    }
-    return equal_checks_ == 10;
+bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes, std::size_t monitored) {
+  int seconds = detail::SessionSeconds(now);
+  int minute = seconds / 60;
+  auto day = now.substr(0, 8);
+  if (day != day_ || minute != minute_ + 1) {
+    equal_checks_ = 0;
   }
+  day_ = day;
+  minute_ = minute;
+  if (volumes.empty() || volumes.size() != monitored || seconds < 0) {
+    equal_checks_ = 0;
+  } else if (equal_checks_ == 0 || volumes != previous_) {
+    previous_ = volumes;
+    equal_checks_ = 1;
+  } else if (equal_checks_ < 10) {
+    ++equal_checks_;
+  }
+  return equal_checks_ == 10;
+}
 
- private:
-  Volumes previous_;
-  std::string day_;
-  int minute_ = -1;
-  int equal_checks_ = 0;
-};
-
-inline Quote ParseObservation(std::string_view raw, std::string_view symbol,
+Quote ParseObservation(std::string_view raw, std::string_view symbol,
                               std::string_view now) {
   using detail::View;
   if (!detail::IsValidSymbol(symbol)) {
@@ -286,7 +264,7 @@ inline Quote ParseObservation(std::string_view raw, std::string_view symbol,
   return {detail::ParseCents(fields[3]), volume, {}};
 }
 
-inline int ParseQuote(std::string_view raw, std::string_view symbol,
+int ParseQuote(std::string_view raw, std::string_view symbol,
                       std::string_view now) {
   auto quote = ParseObservation(raw, symbol, now);
   if (!quote.rejection.empty()) {
@@ -295,7 +273,7 @@ inline int ParseQuote(std::string_view raw, std::string_view symbol,
   return quote.price;
 }
 
-inline Quote FetchQuote(std::string symbol, std::string now) {
+Quote FetchQuote(std::string symbol, std::string now) {
   if (!detail::IsValidSymbol(symbol) || !IsTradingMinute(now)) {
     throw std::runtime_error("invalid quote request");
   }
@@ -308,7 +286,7 @@ inline Quote FetchQuote(std::string symbol, std::string now) {
   return ParseObservation(raw, symbol, received);
 }
 
-inline void PushNotification(std::string key, std::string title,
+void PushNotification(std::string key, std::string title,
                              std::string body) {
   if (key.empty()) {
     throw std::runtime_error("missing Bark key");
@@ -324,6 +302,5 @@ inline void PushNotification(std::string key, std::string title,
   detail::ValidateReply(
       detail::RequestBody("https://api.day.app/push", &payload));
 }
-}
 
-#endif
+}

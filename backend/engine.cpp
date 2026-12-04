@@ -1,22 +1,18 @@
-#ifndef GRIDWEAVER_ASHARE_BACKEND_ENGINE_HPP_
-#define GRIDWEAVER_ASHARE_BACKEND_ENGINE_HPP_
+#include "engine.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
 #include <limits>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <regex>
 #include <set>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 namespace ash {
-using Json = nlohmann::json;
 
-inline int ReadInteger(const Json& object, const char* key, int minimum = 1) {
+static int ReadInteger(const Json& object, const char* key, int minimum = 1) {
   const auto& value = object.at(key);
   if (!value.is_number_integer() || value < minimum ||
       value > std::numeric_limits<int>::max()) {
@@ -25,7 +21,7 @@ inline int ReadInteger(const Json& object, const char* key, int minimum = 1) {
   return value.get<int>();
 }
 
-inline void RebuildOrders(Json& strategy) {
+static void RebuildOrders(Json& strategy) {
   const auto& config = strategy.at("config");
   int step = config.at("step");
   int lower = config.at("lower");
@@ -99,7 +95,7 @@ inline void RebuildOrders(Json& strategy) {
   strategy["orders"] = std::move(orders);
 }
 
-inline Json CreateStrategy(Json config) {
+Json CreateStrategy(Json config) {
   auto symbol = config.at("symbol").get<std::string>();
   if (symbol.size() == 6) {
     symbol = (symbol.front() == '6' ? "sh" : "sz") + symbol;
@@ -131,12 +127,12 @@ inline Json CreateStrategy(Json config) {
   return strategy;
 }
 
-inline bool IsTouched(const Json& order, int price) {
+static bool IsTouched(const Json& order, int price) {
   return order.at("side") == "buy" ? price <= order.at("price").get<int>()
                                    : price >= order.at("price").get<int>();
 }
 
-inline void BlockLevel(Json& strategy, const Json& trade) {
+static void BlockLevel(Json& strategy, const Json& trade) {
   int level_price = trade.at("level");
   std::string side = trade.at("side");
   int limit = side == "buy"
@@ -152,7 +148,7 @@ inline void BlockLevel(Json& strategy, const Json& trade) {
   }
 }
 
-inline void ApplyQuote(Json& strategy, int cents, const std::string& time) {
+void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   if (cents <= 0) {
     throw std::invalid_argument("Invalid quote.");
   }
@@ -195,7 +191,7 @@ inline void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   strategy["version"] = version + 1;
 }
 
-inline void CorrectTrade(Json& strategy, const Json& input) {
+void CorrectTrade(Json& strategy, const Json& input) {
   std::string status = input.at("status");
   std::string side = input.at("side");
   if ((status != "confirmed" && status != "missed") ||
@@ -259,6 +255,5 @@ inline void CorrectTrade(Json& strategy, const Json& input) {
   strategy["version"] = version + 1;
   RebuildOrders(strategy);
 }
-}
 
-#endif
+}

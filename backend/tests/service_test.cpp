@@ -1,4 +1,4 @@
-#include "../service.hpp"
+#include "../service.h"
 
 int main() {
   Service service(":memory:");

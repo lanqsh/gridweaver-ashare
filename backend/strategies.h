@@ -1,0 +1,18 @@
+#pragma once
+
+#include "service.h"
+
+class Strategies {
+ public:
+  explicit Strategies(Service& service);
+
+  Json List(int uid);
+
+  Json Create(int uid, const Json& input);
+
+  Json RecordTrade(int uid, const std::string& sid, Json input);
+
+ private:
+  Service& service;
+  Database& db;
+};
