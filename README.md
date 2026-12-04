@@ -13,9 +13,11 @@ npm --prefix web install
 npm --prefix web run build
 cmake -S backend -B build
 cmake --build build --target ashare
-./build/ashare
+install -m 600 backend/ashare.json.example ashare.json
 ```
 
-Set `ASHARE_ADMIN_PASSWORD` in the environment before the first launch to initialize the `admin` account. The service listens on `127.0.0.1:8090` and stores data in `ashare.sqlite3` by default.
+Copy the example only during initial setup. Edit `ashare.json`, set `admin_password` to a unique password (8 to 256 bytes), then run `./build/ashare` with no arguments. After the first successful launch you can clear `admin_password`. The service reads its configuration and resolves relative paths from its working directory. For systemd, set `WorkingDirectory` to that directory.
+
+The default listener is `127.0.0.1:8090`. When Nginx runs on another machine, set `host` to the backend's private IP and `web_root` to an empty string for API-only mode. Existing `ASHARE_HOST`, `ASHARE_PORT`, `ASHARE_DB`, `ASHARE_WEB`, and `ASHARE_ADMIN_PASSWORD` environment variables override the corresponding file settings when nonempty.
 
 Serve the web interface and `/api/` through the same HTTPS reverse proxy. The browser fetches the server public key at `/api/wire/key` and uses libsodium to encrypt requests and authenticate responses. After a server restart, a client with a cached key refreshes it on authentication failure. Review the operation before retrying. Sessions use a Secure, HttpOnly cookie.

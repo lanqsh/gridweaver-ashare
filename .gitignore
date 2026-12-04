@@ -1,4 +1,5 @@
 /build/
+ashare.json
 /web/node_modules/
 /web/dist/
 *.sqlite3

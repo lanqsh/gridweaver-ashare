@@ -3,9 +3,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <regex>
 #include <thread>
+#include <utility>
 
 #include "auth.hpp"
 #include "market.hpp"
@@ -56,9 +59,37 @@ static void AddUser(Database& db, const std::string& name,
       .Bind(3, admin)
       .Next();
 }
-static const char* GetSetting(const char* name, const char* fallback) {
-  auto value = std::getenv(name);
-  return value && *value ? value : fallback;
+static Json LoadSettings() {
+  Json settings = {{"host", "127.0.0.1"}, {"port", 8090},
+                   {"database", "ashare.sqlite3"}, {"web_root", "web/dist"},
+                   {"admin_password", ""}};
+  if (std::filesystem::exists("ashare.json")) {
+    std::ifstream file("ashare.json");
+    if (!file) throw std::runtime_error("Cannot read ashare.json");
+    auto config = Json::parse(file, nullptr, false);
+    if (!config.is_object()) throw std::runtime_error("Expected a JSON object in ashare.json");
+    for (const auto& [key, value] : config.items()) {
+      if (!settings.contains(key) ||
+          !(key == "port" ? value.is_number_integer() : value.is_string()))
+        throw std::runtime_error("Unknown setting or invalid type in ashare.json");
+      settings[key] = value;
+    }
+  }
+  for (const auto& [key, env] : {std::pair{"host", "ASHARE_HOST"},
+                                 {"database", "ASHARE_DB"}, {"web_root", "ASHARE_WEB"},
+                                 {"admin_password", "ASHARE_ADMIN_PASSWORD"}}) {
+    if (const char* value = std::getenv(env); value && *value) settings[key] = value;
+  }
+  if (const char* port = std::getenv("ASHARE_PORT"); port && *port) {
+    std::string text(port);
+    if (text.size() > 5 || text.find_first_not_of("0123456789") != std::string::npos)
+      throw std::runtime_error("Invalid ASHARE_PORT");
+    settings["port"] = std::stoi(text);
+  }
+  if (settings.at("port") < 1 || settings.at("port") > 65535 ||
+      settings.at("host") == "" || settings.at("database") == "")
+    throw std::runtime_error("Invalid host, port, or database setting");
+  return settings;
 }
 
 static void RegisterRoutes(httplib::Server& http, Service& svc) {
@@ -291,20 +322,24 @@ int main() {
   try {
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
       throw std::runtime_error("curl init failed");
-    Service svc(GetSetting("ASHARE_DB", "ashare.sqlite3"));
+    const Json settings = LoadSettings();
+    Service svc(settings.at("database").get_ref<const std::string&>().c_str());
     {
       Query count(svc.db, "SELECT count(*) FROM users");
       count.Next();
-      if (!count.Number(0))
-        AddUser(svc.db, "admin", GetSetting("ASHARE_ADMIN_PASSWORD", ""), true);
+      if (!count.Number(0)) {
+        if (settings.at("admin_password") == "")
+          throw std::runtime_error("Set admin_password in ashare.json before first launch");
+        AddUser(svc.db, "admin", settings.at("admin_password").get<std::string>(), true);
+      }
     }
     httplib::Server http;
     RegisterRoutes(http, svc);
-    if (!http.set_mount_point("/", GetSetting("ASHARE_WEB", "web/dist")))
-      throw std::runtime_error(
-          "web/dist missing; build frontend or set ASHARE_WEB");
-    if (!http.bind_to_port(GetSetting("ASHARE_HOST", "127.0.0.1"),
-                           std::stoi(GetSetting("ASHARE_PORT", "8090"))))
+    const auto& web_root = settings.at("web_root").get_ref<const std::string&>();
+    if (!web_root.empty() && !http.set_mount_point("/", web_root))
+      throw std::runtime_error("Cannot mount configured web_root");
+    if (!http.bind_to_port(settings.at("host").get<std::string>(),
+                           settings.at("port").get<int>()))
       throw std::runtime_error("cannot bind port");
     std::atomic<bool> running{true};
     std::thread polling([&] {
