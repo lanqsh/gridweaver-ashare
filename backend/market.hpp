@@ -6,9 +6,11 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <limits>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -180,8 +182,45 @@ inline bool IsTradingMinute(std::string stamp) {
   return detail::SessionSeconds(stamp) >= 0;
 }
 
-inline int ParseQuote(std::string_view raw, std::string_view symbol,
-                      std::string_view now) {
+struct Quote {
+  int price;
+  std::uint64_t volume;
+  std::string rejection;
+};
+
+class VolumeMonitor {
+ public:
+  using Volumes = std::map<std::string, std::uint64_t>;
+
+  bool IsClosed(const std::string& now, const Volumes& volumes, size_t monitored) {
+    int seconds = detail::SessionSeconds(now);
+    int minute = seconds / 60;
+    auto day = now.substr(0, 8);
+    if (day != day_ || minute != minute_ + 1) {
+      equal_checks_ = 0;
+    }
+    day_ = day;
+    minute_ = minute;
+    if (volumes.empty() || volumes.size() != monitored || seconds < 0) {
+      equal_checks_ = 0;
+    } else if (equal_checks_ == 0 || volumes != previous_) {
+      previous_ = volumes;
+      equal_checks_ = 1;
+    } else if (equal_checks_ < 10) {
+      ++equal_checks_;
+    }
+    return equal_checks_ == 10;
+  }
+
+ private:
+  Volumes previous_;
+  std::string day_;
+  int minute_ = -1;
+  int equal_checks_ = 0;
+};
+
+inline Quote ParseObservation(std::string_view raw, std::string_view symbol,
+                              std::string_view now) {
   using detail::View;
   if (!detail::IsValidSymbol(symbol)) {
     throw std::runtime_error("invalid quote symbol");
@@ -230,19 +269,33 @@ inline int ParseQuote(std::string_view raw, std::string_view symbol,
 
   int current = detail::SessionSeconds(now);
   int quoted = detail::SessionSeconds(fields[30]);
-  if (current < 0 || quoted < 0 ||
-      now.substr(0, 8) != fields[30].substr(0, 8) || quoted > current ||
-      current - quoted > 60) {
+  std::uint64_t volume = 0;
+  if (!detail::IsDecimal(fields[6]) ||
+      std::from_chars(fields[6].data(), fields[6].data() + fields[6].size(), volume).ec != std::errc{}) {
+    throw std::runtime_error("invalid quote volume");
+  }
+  if (current < 0 || quoted < 0 || fields[30] > now) {
     throw std::runtime_error("stale or invalid quote time");
   }
-  if (!detail::IsDecimal(fields[6]) ||
-      fields[6].find_first_not_of('0') == View::npos || !fields[40].empty()) {
-    throw std::runtime_error("inactive or suspended quote");
+  if (now.substr(0, 8) != fields[30].substr(0, 8) || current - quoted > 60) {
+    return {0, volume, "stale or invalid quote time"};
   }
-  return detail::ParseCents(fields[3]);
+  if (volume == 0 || !fields[40].empty()) {
+    return {0, volume, "inactive or suspended quote"};
+  }
+  return {detail::ParseCents(fields[3]), volume, {}};
 }
 
-inline int FetchQuote(std::string symbol, std::string now) {
+inline int ParseQuote(std::string_view raw, std::string_view symbol,
+                      std::string_view now) {
+  auto quote = ParseObservation(raw, symbol, now);
+  if (!quote.rejection.empty()) {
+    throw std::runtime_error(quote.rejection);
+  }
+  return quote.price;
+}
+
+inline Quote FetchQuote(std::string symbol, std::string now) {
   if (!detail::IsValidSymbol(symbol) || !IsTradingMinute(now)) {
     throw std::runtime_error("invalid quote request");
   }
@@ -252,7 +305,7 @@ inline int FetchQuote(std::string symbol, std::string now) {
   if (now.substr(0, 12) != received.substr(0, 12)) {
     throw std::runtime_error("quote arrived after scheduled minute");
   }
-  return ParseQuote(raw, symbol, received);
+  return ParseObservation(raw, symbol, received);
 }
 
 inline void PushNotification(std::string key, std::string title,

@@ -93,6 +93,22 @@ void CheckMarket() {
   ExpectRejection([&] { parse("v_sh600000=\"1~name~600000\";"); });
   ExpectRejection([&] { parse(""); });
 
+  market::VolumeMonitor monitor;
+  market::VolumeMonitor::Volumes volumes{{"sh600000", 0}, {"sz000001", 42}};
+  auto closed = [&](int minute) {
+    return monitor.IsClosed("2026120409" + std::to_string(minute) + "00", volumes, 2);
+  };
+  for (int minute = 30; minute < 39; ++minute) {
+    Check(!closed(minute), "closed before ten equal checks");
+  }
+  Check(closed(39), "ten equal checks across all symbols");
+  ++volumes.at("sz000001");
+  Check(!closed(40), "one changed volume reopens the market");
+  volumes.erase("sh600000");
+  for (int minute = 41; minute <= 51; ++minute) {
+    Check(!closed(minute), "missing symbol counted as unchanged");
+  }
+
   auto current = ShanghaiTimestamp();
   Check(current.size() == 14 && detail::IsDecimal(current),
         "Shanghai timestamp format");

@@ -38,6 +38,6 @@ if(BUILD_TESTING)
   endforeach()
   add_executable(service_test tests/service_test.cpp logger.cpp)
   target_link_libraries(service_test PRIVATE
-    nlohmann_json::nlohmann_json SQLite::SQLite3 Threads::Threads)
+    nlohmann_json::nlohmann_json SQLite::SQLite3 Threads::Threads CURL::libcurl)
   add_test(NAME service COMMAND service_test)
 endif()

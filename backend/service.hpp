@@ -12,6 +12,7 @@
 #include "db.hpp"
 #include "engine.hpp"
 #include "logger.h"
+#include "market.hpp"
 
 using Json = nlohmann::json;
 
@@ -74,7 +75,7 @@ class Service {
   }
 
   void Tick(const std::string& now,
-            const std::function<int(std::string, std::string)>& fetch) {
+            const std::function<market::Quote(std::string, std::string)>& fetch) {
     const auto minute = now.substr(0, 12);
     const auto day = now.substr(0, 8);
     std::map<std::string, std::vector<std::int64_t>> groups;
@@ -92,6 +93,8 @@ class Service {
       Query(database_, "DELETE FROM quotes WHERE minute<?").Bind(1, day).Next();
     }
 
+    market::VolumeMonitor::Volumes volumes;
+    std::map<std::string, int> prices;
     for (const auto& [symbol, ids] : groups) {
       {
         std::lock_guard lock(mutex_);
@@ -104,15 +107,25 @@ class Service {
         }
       }
 
-      int price;
       try {
-        price = fetch(symbol, now);
+        auto quote = fetch(symbol, now);
+        volumes.emplace(symbol, quote.volume);
+        if (quote.rejection.empty()) {
+          prices.emplace(symbol, quote.price);
+        } else {
+          LOG_WARNING() << symbol << " quote: " << quote.rejection;
+        }
       } catch (const std::exception& e) {
         LOG_WARNING() << symbol << " quote: " << e.what();
-        continue;
       }
+    }
 
-      for (auto id : ids) {
+    if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
+      LOG_DEBUG() << "Market closed: unchanged volume across all monitored stocks";
+      return;
+    }
+    for (const auto& [symbol, price] : prices) {
+      for (auto id : groups.at(symbol)) {
         std::lock_guard lock(mutex_);
         Transaction tx(database_);
         Query row(database_, "SELECT uid,doc,day FROM strategies WHERE id=?");
@@ -193,6 +206,7 @@ class Service {
   }
 
  private:
+  market::VolumeMonitor volume_monitor_;
   Database database_;
   std::mutex mutex_;
 };

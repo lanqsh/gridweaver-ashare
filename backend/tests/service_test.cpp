@@ -28,7 +28,7 @@ int main() {
   int price = 1000;
   auto quote = [&](std::string, std::string) {
     ++calls;
-    return price;
+    return market::Quote{price, 100, {}};
   };
   service.Tick("20261204093000", quote);
   service.Tick("20261204093030", quote);
