@@ -1,0 +1,250 @@
+<script setup>
+import {ref, computed, onMounted} from 'vue';
+import {api, yuan} from './api.js';
+import StrategyForm from './StrategyForm.vue';
+import StrategyDetail from './StrategyDetail.vue';
+import Users from './Users.vue';
+
+const user = ref(null),
+  strategies = ref([]),
+  users = ref([]),
+  page = ref('list'),
+  selected = ref(null);
+const loading = ref(true),
+  busy = ref(false),
+  error = ref(''),
+  notice = ref('');
+const username = ref(''),
+  password = ref(''),
+  bark = ref('');
+const strategy = computed(() =>
+  strategies.value.find((s) => s.id === selected.value),
+);
+function open(next, id = null) {
+  page.value = next;
+  selected.value = id;
+  error.value = '';
+  notice.value = '';
+  bark.value = '';
+}
+function clearSession() {
+  user.value = null;
+  strategies.value = [];
+  users.value = [];
+  password.value = '';
+  open('list');
+}
+async function run(action) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = '';
+  notice.value = '';
+  try {
+    await action();
+  } catch (e) {
+    if (e.status === 401 && user.value) clearSession();
+    error.value = e.message;
+  } finally {
+    busy.value = false;
+  }
+}
+async function refresh() {
+  strategies.value = await api('strategies');
+}
+async function loadUsers() {
+  users.value = await api('users');
+}
+onMounted(() =>
+  run(async () => {
+    try {
+      try {
+        user.value = await api('me');
+      } catch (e) {
+        if (e.status !== 401) throw e;
+      }
+      if (user.value) await refresh();
+    } finally {
+      loading.value = false;
+    }
+  }),
+);
+function login() {
+  run(async () => {
+    await api('login', 'POST', {
+      username: username.value.trim(),
+      password: password.value,
+    });
+    password.value = '';
+    user.value = await api('me');
+    open('list');
+    await refresh();
+  });
+}
+function saveBark() {
+  run(async () => {
+    await api('bark', 'POST', {key: bark.value.trim()});
+    bark.value = '';
+    user.value = await api('me');
+    notice.value = 'Notification settings saved.';
+  });
+}
+function create(makePayload) {
+  run(async () => {
+    await api('strategies', 'POST', makePayload());
+    open('list');
+    notice.value = 'Strategy created.';
+    await refresh();
+  });
+}
+function trade(makePayload, saved) {
+  run(async () => {
+    await api(`strategies/${selected.value}/trades`, 'POST', makePayload());
+    saved();
+    notice.value = 'Trade saved.';
+    await refresh();
+  });
+}
+function manage(path, method, data, saved) {
+  run(async () => {
+    await api(path, method, data);
+    saved();
+    notice.value = 'User updated.';
+    await loadUsers();
+  });
+}
+</script>
+
+<template>
+  <header>
+    <div class="bar">
+      <strong><i aria-hidden="true">▦</i> GridWeaver</strong
+      ><span>A-share grid</span
+      ><button
+        v-if="user"
+        class="quiet end"
+        :disabled="busy"
+        @click="
+          run(async () => {
+            await api('logout', 'POST', {});
+            clearSession();
+          })
+        "
+      >
+        Sign out · {{ user.username }}
+      </button>
+    </div>
+  </header>
+  <main :aria-busy="busy">
+    <nav v-if="user">
+      <button
+        :class="{active: ['list', 'detail', 'create'].includes(page)}"
+        :disabled="busy"
+        @click="open('list')"
+      >
+        Strategies</button
+      ><button
+        :class="{active: page === 'settings'}"
+        :disabled="busy"
+        @click="open('settings')"
+      >
+        Notification settings</button
+      ><button
+        v-if="user.admin"
+        :class="{active: page === 'users'}"
+        :disabled="busy"
+        @click="
+          run(async () => {
+            open('users');
+            await loadUsers();
+          })
+        "
+      >
+        User management
+      </button>
+    </nav>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="notice" role="status" class="notice">{{ notice }}</p>
+    <p v-if="loading">Loading...</p>
+    <fieldset v-else :disabled="busy">
+      <form v-if="!user" class="panel narrow" @submit.prevent="login">
+        <h1>Sign in</h1>
+        <label
+          >Username<input
+            v-model.trim="username"
+            autocomplete="username"
+            required /></label
+        ><label
+          >Password<input
+            v-model="password"
+            type="password"
+            autocomplete="current-password"
+            required /></label
+        ><button class="primary">Sign in</button>
+      </form>
+      <template v-else-if="page === 'list'">
+        <div class="heading">
+          <h1>My strategies</h1>
+          <button class="end" @click="run(refresh)">Refresh</button
+          ><button class="primary" @click="open('create')">
+            Create strategy
+          </button>
+        </div>
+        <p v-if="!strategies.length && !error" class="panel">
+          Create a strategy to see quotes and trades here.
+        </p>
+        <div class="cards">
+          <button
+            v-for="s in strategies"
+            :key="s.id"
+            class="card"
+            @click="open('detail', s.id)"
+          >
+            <strong>{{ s.config.symbol }}</strong
+            ><small>Strategy #{{ s.id }}</small
+            ><span>Last price (CNY)</span><b>{{ yuan(s.last_price) }}</b
+            ><span
+              >Range {{ yuan(s.config.lower) }} –
+              {{ yuan(s.config.upper) }}</span
+            >
+          </button>
+        </div>
+      </template>
+      <StrategyForm
+        v-else-if="page === 'create'"
+        @cancel="open('list')"
+        @save="create"
+      />
+      <StrategyDetail
+        v-else-if="page === 'detail' && strategy"
+        :key="strategy.id"
+        :strategy="strategy"
+        @back="open('list')"
+        @save="trade"
+        @refresh="run(refresh)"
+      />
+      <form
+        v-else-if="page === 'settings'"
+        class="panel narrow"
+        @submit.prevent="saveBark"
+      >
+        <h1>Bark notifications</h1>
+        <p>
+          Notifications are {{ user.bark_enabled ? 'enabled' : 'disabled' }}.
+          Save an empty key to turn notifications off.
+        </p>
+        <label
+          >Device key<input
+            v-model="bark"
+            type="password"
+            autocomplete="off" /></label
+        ><button class="primary">Save settings</button>
+      </form>
+      <Users
+        v-else-if="page === 'users' && user.admin"
+        :users="users"
+        @manage="manage"
+        @refresh="run(loadUsers)"
+      />
+    </fieldset>
+  </main>
+</template>

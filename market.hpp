@@ -1,0 +1,220 @@
+#pragma once
+
+#include <curl/curl.h>
+
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <limits>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace market {
+namespace detail {
+using View = std::string_view;
+
+inline bool IsDecimal(View s) {
+  return !s.empty() && s.find_first_not_of("0123456789") == View::npos;
+}
+
+inline int Number(View s) {
+  int v = 0;
+  for (char c : s) v = v * 10 + (c - '0');
+  return v;
+}
+
+inline int SessionSeconds(View s) {
+  if (s.size() != 14 || !IsDecimal(s)) return -1;
+  int y = Number(s.substr(0, 4)), m = Number(s.substr(4, 2)),
+      d = Number(s.substr(6, 2));
+  constexpr int lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  if (y < 1 || m < 1 || m > 12) return -1;
+  bool leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+  if (d < 1 || d > lengths[m - 1] + (m == 2 && leap)) return -1;
+  constexpr int offset[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+  y -= m < 3;
+  int weekday = (y + y / 4 - y / 100 + y / 400 + offset[m - 1] + d) % 7;
+  int h = Number(s.substr(8, 2)), min = Number(s.substr(10, 2)),
+      sec = Number(s.substr(12, 2));
+  int minute = h * 60 + min;
+  if (weekday == 0 || weekday == 6 || min > 59 || sec > 59 ||
+      !((minute >= 570 && minute <= 690) || (minute >= 780 && minute <= 900)))
+    return -1;
+  return minute * 60 + sec;
+}
+
+inline bool IsValidSymbol(View s) {
+  return s.size() == 8 && (s.substr(0, 2) == "sh" || s.substr(0, 2) == "sz") &&
+         IsDecimal(s.substr(2));
+}
+
+inline int ParseCents(View s) {
+  auto dot = s.find('.');
+  auto whole = s.substr(0, dot);
+  auto fraction = dot == View::npos ? View{} : s.substr(dot + 1);
+  int yuan = 0;
+  if (!IsDecimal(whole) ||
+      (dot != View::npos && (!IsDecimal(fraction) || fraction.size() > 2)) ||
+      std::from_chars(whole.data(), whole.data() + whole.size(), yuan).ec !=
+          std::errc{})
+    throw std::runtime_error("invalid quote price");
+  int fen = Number(fraction) * (fraction.size() == 1 ? 10 : 1);
+  if (yuan > (std::numeric_limits<int>::max() - fen) / 100 ||
+      (yuan == 0 && fen == 0))
+    throw std::runtime_error("invalid quote price");
+  return yuan * 100 + fen;
+}
+
+inline size_t ReceiveBody(char* data, size_t size, size_t count,
+                          void* target) noexcept {
+  auto& out = *static_cast<std::string*>(target);
+  constexpr size_t limit = 65536;
+  if (size && count > (limit - out.size()) / size) return 0;
+  try {
+    out.append(data, size * count);
+  } catch (...) {
+    return 0;
+  }
+  return size * count;
+}
+
+inline std::string RequestBody(const std::string& url,
+                               const std::string* payload = nullptr) {
+  std::string response;
+  using Headers = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
+  Headers headers(nullptr, curl_slist_free_all);
+  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(),
+                                                             curl_easy_cleanup);
+  if (!handle) throw std::runtime_error("HTTPS initialization failed");
+  auto set = [&](CURLoption option, auto value) {
+    if (curl_easy_setopt(handle.get(), option, value) != CURLE_OK)
+      throw std::runtime_error("HTTPS configuration failed");
+  };
+  set(CURLOPT_URL, url.c_str());
+  set(CURLOPT_NOSIGNAL, 1L);
+  set(CURLOPT_CONNECTTIMEOUT, 5L);
+  set(CURLOPT_TIMEOUT, 12L);
+  set(CURLOPT_WRITEFUNCTION, &ReceiveBody);
+  set(CURLOPT_WRITEDATA, &response);
+  if (payload) {
+    headers.reset(curl_slist_append(nullptr, "Content-Type: application/json"));
+    if (!headers) throw std::runtime_error("HTTPS configuration failed");
+    set(CURLOPT_HTTPHEADER, headers.get());
+    set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(payload->size()));
+    set(CURLOPT_POSTFIELDS, payload->c_str());
+  }
+  long status = 0;
+  if (curl_easy_perform(handle.get()) != CURLE_OK)
+    throw std::runtime_error("HTTPS transfer failed");
+  if (curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status) !=
+          CURLE_OK ||
+      status != 200)
+    throw std::runtime_error("unexpected HTTP status");
+  return response;
+}
+
+inline void ValidateReply(View raw) {
+  auto reply = nlohmann::json::parse(raw.begin(), raw.end(), nullptr, false);
+  auto code = reply.find("code");
+  if (code == reply.end() || !code->is_number_integer() || *code != 200)
+    throw std::runtime_error("Bark rejected notification");
+}
+}
+
+inline std::string ShanghaiTimestamp() {
+  using namespace std::chrono;
+  auto shifted = system_clock::to_time_t(system_clock::now() + hours(8));
+  std::tm local{};
+#ifdef _WIN32
+  if (gmtime_s(&local, &shifted) != 0)
+#else
+  if (!gmtime_r(&shifted, &local))
+#endif
+    throw std::runtime_error("clock conversion failed");
+  char out[15];
+  if (std::strftime(out, sizeof(out), "%Y%m%d%H%M%S", &local) != 14)
+    throw std::runtime_error("clock format failed");
+  return out;
+}
+
+inline bool IsTradingMinute(std::string stamp) {
+  return detail::SessionSeconds(stamp) >= 0;
+}
+
+inline int ParseQuote(std::string_view raw, std::string_view symbol,
+                      std::string_view now) {
+  using detail::View;
+  if (!detail::IsValidSymbol(symbol))
+    throw std::runtime_error("invalid quote symbol");
+  while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r'))
+    raw.remove_suffix(1);
+  const std::string prefix = "v_" + std::string(symbol) + "=\"";
+  if (raw.substr(0, prefix.size()) != prefix ||
+      raw.size() < prefix.size() + 2 || raw.substr(raw.size() - 2) != "\";")
+    throw std::runtime_error("unexpected Tencent record");
+  raw.remove_prefix(prefix.size());
+  raw.remove_suffix(2);
+  std::array<View, 41> fields{};
+  size_t start = 0, index = 0;
+  for (size_t i = 0; i <= raw.size(); ++i) {
+    if (i == raw.size() || raw[i] == '~') {
+      if (index < fields.size()) fields[index] = raw.substr(start, i - start);
+      ++index;
+      start = i + 1;
+      continue;
+    }
+    unsigned char c = raw[i];
+    if (c >= 0x81 && c <= 0xfe && i + 1 < raw.size()) {
+      unsigned char trail = raw[++i];
+      if (trail >= 0x40 && trail <= 0xfe && trail != 0x7f) continue;
+      throw std::runtime_error("invalid quote encoding");
+    }
+    if (c < 0x20 || c > 0x7e || c == '"')
+      throw std::runtime_error("invalid quote encoding");
+  }
+  if (index < fields.size() ||
+      fields[0] != (symbol.substr(0, 2) == "sh" ? "1" : "51") ||
+      fields[1].empty() || fields[2] != symbol.substr(2))
+    throw std::runtime_error("invalid quote identity");
+  int current = detail::SessionSeconds(now),
+      quoted = detail::SessionSeconds(fields[30]);
+  if (current < 0 || quoted < 0 ||
+      now.substr(0, 8) != fields[30].substr(0, 8) || quoted > current ||
+      current - quoted > 60)
+    throw std::runtime_error("stale or invalid quote time");
+  if (!detail::IsDecimal(fields[6]) ||
+      fields[6].find_first_not_of('0') == View::npos || !fields[40].empty())
+    throw std::runtime_error("inactive or suspended quote");
+  return detail::ParseCents(fields[3]);
+}
+
+inline int FetchQuote(std::string symbol, std::string now) {
+  if (!detail::IsValidSymbol(symbol) || !IsTradingMinute(now))
+    throw std::runtime_error("invalid quote request");
+  auto raw = detail::RequestBody("https://qt.gtimg.cn/q=" + symbol);
+  auto received = ShanghaiTimestamp();
+  if (now.substr(0, 12) != received.substr(0, 12))
+    throw std::runtime_error("quote arrived after scheduled minute");
+  return ParseQuote(raw, symbol, received);
+}
+
+inline void PushNotification(std::string key, std::string title,
+                             std::string body) {
+  if (key.empty()) throw std::runtime_error("missing Bark key");
+  std::string payload;
+  try {
+    payload =
+        nlohmann::json{{"device_key", key}, {"title", title}, {"body", body}}
+            .dump();
+  } catch (const nlohmann::json::exception&) {
+    throw std::runtime_error("invalid notification encoding");
+  }
+  detail::ValidateReply(
+      detail::RequestBody("https://api.day.app/push", &payload));
+}
+}
