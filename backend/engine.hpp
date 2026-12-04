@@ -117,10 +117,10 @@ inline Json CreateStrategy(Json config) {
   int levels = ReadInteger(config, "levels");
   ReadInteger(config, "initial", 0);
   if (anchor < lower || anchor > upper || upper - lower < step ||
-      quantity % 100 || levels > 100) {
+      quantity % 100 || levels > 5) {
     throw std::invalid_argument(
         "Check the price range, whole-lot quantity, and number of levels "
-        "(maximum 100).");
+        "(1 to 5).");
   }
 
   Json strategy = {{"config", config},        {"last_price", nullptr},

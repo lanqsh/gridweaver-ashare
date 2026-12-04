@@ -61,12 +61,12 @@ function payload() {
           required
         />
       </StrategyField>
-      <StrategyField id="levels" name="Buy levels" hint="Number of buy levels below the reference price (1–100).">
+      <StrategyField id="levels" name="Buy levels" hint="Number of buy levels below the reference price (1–5).">
         <input aria-labelledby="levels-name"
           v-model="form.levels"
           type="number"
           min="1"
-          max="100"
+          max="5"
           required
         />
       </StrategyField>
