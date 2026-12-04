@@ -67,7 +67,7 @@ static std::string TrimSetting(const std::string& text) {
 
 static Json LoadSettings() {
   Json settings = {{"host", "127.0.0.1"}, {"http_port", "8090"},
-                   {"db_path", "ashare.db"}, {"web_root", "web/dist"},
+                   {"db_path", "ashare.db"},
                    {"default_password", ""}};
   if (std::filesystem::exists("server.properties")) {
     std::ifstream file("server.properties");
@@ -90,7 +90,7 @@ static Json LoadSettings() {
     throw std::runtime_error("Migrate ashare.json to server.properties before starting");
   }
   for (const auto& [key, env] : {std::pair{"host", "ASHARE_HOST"},
-                                 {"db_path", "ASHARE_DB"}, {"web_root", "ASHARE_WEB"},
+                                 {"db_path", "ASHARE_DB"},
                                  {"http_port", "ASHARE_PORT"},
                                  {"default_password", "ASHARE_ADMIN_PASSWORD"}}) {
     if (const char* value = std::getenv(env); value && *value) settings[key] = value;
@@ -348,9 +348,6 @@ int main() {
     }
     httplib::Server http;
     RegisterRoutes(http, svc);
-    const auto& web_root = settings.at("web_root").get_ref<const std::string&>();
-    if (!web_root.empty() && !http.set_mount_point("/", web_root))
-      throw std::runtime_error("Cannot mount configured web_root");
     if (!http.bind_to_port(settings.at("host").get<std::string>(),
                            settings.at("http_port").get<int>()))
       throw std::runtime_error("cannot bind port");
