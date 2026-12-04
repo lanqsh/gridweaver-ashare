@@ -1,0 +1,52 @@
+<script setup>
+import {ref} from 'vue';
+defineProps({id: String, name: String, hint: String});
+const open = ref(false);
+</script>
+
+<template>
+  <div class="strategy-field">
+    <button
+      :id="`${id}-name`"
+      type="button"
+      :aria-describedby="open ? `${id}-hint` : undefined"
+      @click="open = true"
+      @mouseleave="open = false"
+      @blur="open = false"
+      @keydown.esc="open = false"
+    >{{ name }}</button>
+    <span v-if="open" :id="`${id}-hint`" role="tooltip">{{ hint }}</span>
+    <slot />
+  </div>
+</template>
+
+<style scoped>
+.strategy-field {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-size: 0.93rem;
+}
+button {
+  justify-self: start;
+  padding: 0;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+[role='tooltip'] {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #163e35;
+  color: white;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+</style>

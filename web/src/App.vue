@@ -211,7 +211,6 @@ function manage(path, method, data, saved) {
       </template>
       <StrategyForm
         v-else-if="page === 'create'"
-        @cancel="open('list')"
         @save="create"
       />
       <StrategyDetail
