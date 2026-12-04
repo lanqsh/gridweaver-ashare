@@ -30,6 +30,9 @@ const open = ref(false);
   margin-bottom: 12px;
   font-size: 0.93rem;
 }
+:slotted(input) {
+  width: clamp(min(8rem, 100%), 25%, 100%);
+}
 button {
   justify-self: start;
   text-align: left;
