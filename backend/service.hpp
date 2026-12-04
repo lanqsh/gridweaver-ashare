@@ -81,6 +81,10 @@ class Service {
     std::map<std::string, std::vector<std::int64_t>> groups;
     {
       std::lock_guard lock(mutex_);
+      if (Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
+              .Bind(1, day).Next()) {
+        return;
+      }
       Query rows(database_, "SELECT id,doc FROM strategies WHERE minute<>?");
       rows.Bind(1, minute);
       while (rows.Next()) {
@@ -121,6 +125,9 @@ class Service {
     }
 
     if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
+      std::lock_guard lock(mutex_);
+      Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
+          .Bind(1, day).Next();
       LOG_DEBUG() << "Market closed: unchanged volume across all monitored stocks";
       return;
     }

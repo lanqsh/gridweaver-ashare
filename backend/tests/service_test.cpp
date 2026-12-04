@@ -53,5 +53,18 @@ int main() {
     if (doc.at("estimated") != 200 || doc.at("confirmed") != 100) {
       throw std::runtime_error("incorrect position");
     }
+    for (int minute = 32; minute <= 40; ++minute) {
+      service.Tick("2026120409" + std::to_string(minute) + "00", quote);
+    }
+    int closure_calls = calls;
+    service.Tick("20261204094100", quote);
+    service.Tick("20261204130000", quote);
+    if (calls != closure_calls) {
+      throw std::runtime_error("requested quotes after market closure");
+    }
+    service.Tick("20261207093000", quote);
+    if (calls != closure_calls + 1) {
+      throw std::runtime_error("polling did not resume on the next trading day");
+    }
   }
 }

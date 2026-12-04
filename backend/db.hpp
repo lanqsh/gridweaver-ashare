@@ -32,6 +32,7 @@ class Database {
         nonce TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(sid,nonce));
       CREATE TABLE IF NOT EXISTS quotes(
         symbol TEXT NOT NULL, minute TEXT NOT NULL, PRIMARY KEY(symbol,minute));
+      CREATE TABLE IF NOT EXISTS market_closures(day TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS outbox(
         id INTEGER PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users
         ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL,
