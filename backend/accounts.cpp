@@ -84,7 +84,7 @@ void Accounts::SetBark(int uid, const std::string& key) {
     throw HttpError(400, "Configure bark_server_url before enabling notifications.");
   }
   if (!key.empty() && market::BarkDeviceKey(key, bark_server_).empty()) {
-    throw HttpError(400, "Enter a full device URL for " + bark_server_ + ".");
+    throw HttpError(400, "Enter a full device URL for the configured Bark server.");
   }
   Transaction tx(db);
   Query(db, "UPDATE users SET bark=? WHERE id=?")
