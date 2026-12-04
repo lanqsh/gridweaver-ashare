@@ -15,7 +15,7 @@ int main() {
     }
 
     Service service(settings.database_path.c_str());
-    Accounts accounts(service.database());
+    Accounts accounts(service.database(), settings.bark_server_url);
     accounts.EnsureAdmin(settings.default_password);
     Strategies strategies(service);
     EncryptedApi api(service.mutex());
@@ -31,7 +31,7 @@ int main() {
 
     bool ok;
     {
-      BackgroundWorkers workers(service);
+      BackgroundWorkers workers(service, settings.bark_server_url);
       ok = http.listen_after_bind();
     }
     curl_global_cleanup();

@@ -11,4 +11,5 @@ struct Settings {
   std::string log_level;
   std::string log_file;
   std::string default_password;
+  std::string bark_server_url;
 };

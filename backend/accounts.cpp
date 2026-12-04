@@ -1,15 +1,15 @@
 #include "accounts.h"
 
-#include <regex>
-
+#include "market.h"
 #include "auth.h"
 #include "request_error.h"
 
-Accounts::Accounts(Database& database) : db(database) {}
+Accounts::Accounts(Database& database, const std::string& bark_server)
+    : db(database), bark_server_(bark_server) {}
 
 Accounts::Json Accounts::CurrentUser(const std::string& token, bool admin) {
   Query row(db,
-            "SELECT id,name,admin,bark<>'' FROM users JOIN sessions ON uid=id "
+            "SELECT id,name,admin,bark FROM users JOIN sessions ON uid=id "
             "WHERE token=? AND expires>unixepoch()");
   row.Bind(1, token);
   if (!row.Next()) {
@@ -18,10 +18,14 @@ Accounts::Json Accounts::CurrentUser(const std::string& token, bool admin) {
   if (admin && !row.Number(2)) {
     throw HttpError(403, "Administrator access required.");
   }
+  auto url = row.Text(3);
+  if (!url.empty() && url.find('/') == std::string::npos) {
+    url = bark_server_.empty() ? "" : bark_server_ + "/" + url + "/";
+  }
   return {{"id", row.Number(0)},
           {"username", row.Text(1)},
           {"admin", bool(row.Number(2))},
-          {"bark_enabled", bool(row.Number(3))}};
+          {"bark_enabled", !url.empty()}, {"bark_url", url}};
 }
 
 void Accounts::AddUser(const std::string& name, const std::string& password,
@@ -76,8 +80,11 @@ void Accounts::Logout(const std::string& token) {
 }
 
 void Accounts::SetBark(int uid, const std::string& key) {
-  if (!std::regex_match(key, std::regex("[A-Za-z0-9_-]{0,128}"))) {
-    throw HttpError(400, "Enter a valid Bark device key.");
+  if (!key.empty() && bark_server_.empty()) {
+    throw HttpError(400, "Configure bark_server_url before enabling notifications.");
+  }
+  if (!key.empty() && market::BarkDeviceKey(key, bark_server_).empty()) {
+    throw HttpError(400, "Enter a full device URL for " + bark_server_ + ".");
   }
   Transaction tx(db);
   Query(db, "UPDATE users SET bark=? WHERE id=?")

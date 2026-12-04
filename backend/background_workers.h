@@ -1,13 +1,14 @@
 #pragma once
 
 #include <atomic>
+#include <string>
 #include <thread>
 
 class Service;
 
 class BackgroundWorkers {
  public:
-  explicit BackgroundWorkers(Service& service);
+  BackgroundWorkers(Service& service, const std::string& bark_server);
 
   ~BackgroundWorkers();
 
@@ -17,6 +18,7 @@ class BackgroundWorkers {
   void Send();
 
   Service& service_;
+  std::string bark_server_;
   std::atomic<bool> running_{true};
   std::thread polling_;
   std::thread sending_;

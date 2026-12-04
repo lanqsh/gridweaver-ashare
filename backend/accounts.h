@@ -8,7 +8,7 @@ class Accounts {
  public:
   using Json = nlohmann::json;
 
-  explicit Accounts(Database& database);
+  Accounts(Database& database, const std::string& bark_server);
 
   Json CurrentUser(const std::string& token, bool admin = false);
 
@@ -31,4 +31,5 @@ class Accounts {
 
  private:
   Database& db;
+  std::string bark_server_;
 };

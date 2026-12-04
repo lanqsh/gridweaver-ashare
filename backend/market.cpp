@@ -290,9 +290,21 @@ Quote FetchQuote(std::string symbol, std::string now) {
   return ParseObservation(raw, symbol, received);
 }
 
-void PushNotification(std::string key, std::string title, std::string body) {
+std::string BarkDeviceKey(const std::string& url, const std::string& origin) {
+  if (origin.empty() || url.rfind(origin + "/", 0) != 0) return {};
+  auto key = url.substr(origin.size() + 1);
+  if (!key.empty() && key.back() == '/') key.pop_back();
+  if (key.size() > 128 || key.find_first_not_of(
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) return {};
+  return key;
+}
+
+void PushNotification(std::string destination, std::string title, std::string body,
+                      const std::string& origin) {
+  bool legacy = destination.find('/') == std::string::npos;
+  auto key = BarkDeviceKey(legacy ? origin + "/" + destination : destination, origin);
   if (key.empty()) {
-    throw std::runtime_error("missing Bark key");
+    throw std::runtime_error("Invalid Bark destination");
   }
   std::string payload;
   try {
@@ -303,7 +315,7 @@ void PushNotification(std::string key, std::string title, std::string body) {
     throw std::runtime_error("invalid notification encoding");
   }
   detail::ValidateReply(
-      detail::RequestBody("https://api.day.app/push", &payload));
+      detail::RequestBody(origin + "/push", &payload));
 }
 
 }  // namespace market

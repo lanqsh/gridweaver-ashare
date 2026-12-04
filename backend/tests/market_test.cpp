@@ -49,6 +49,14 @@ void CheckMarket() {
   using market::PushNotification;
   using market::ShanghaiTimestamp;
   namespace detail = market::detail;
+  const std::string origin = "http://bark.example:8080";
+  Check(market::BarkDeviceKey(origin + "/device-1/", origin) == "device-1",
+        "full Bark URL with trailing slash");
+  Check(market::BarkDeviceKey(origin + "/device-1", origin) == "device-1",
+        "full Bark URL without trailing slash");
+  for (auto suffix : {"/", "@other.example/key", "/key/extra", "/key?query"}) {
+    Check(market::BarkDeviceKey(origin + suffix, origin).empty(), "invalid Bark URL");
+  }
   for (auto s : {"20261204093000", "20261204113059", "20261204130000",
                  "20261204150059", "20240229100000"}) {
     Check(IsTradingMinute(s), "expected trading minute");
@@ -122,7 +130,7 @@ void CheckMarket() {
         R"({"code":400,"message":"private-key"})"}) {
     ExpectRejection([&] { detail::ValidateReply(s); });
   }
-  ExpectRejection([&] { PushNotification("private-key", "\xff", "message"); });
+  ExpectRejection([&] { PushNotification("private-key", "\xff", "message", origin); });
 }
 }  // namespace
 
