@@ -96,7 +96,7 @@ void UpgradeStrategy(Json& strategy) {
   if (strategy.at("config").erase("anchor")) RebuildOrders(strategy);
 }
 
-Json CreateStrategy(Json config) {
+static Json ValidateConfig(Json config) {
   auto symbol = config.at("symbol").get<std::string>();
   if (symbol.size() == 6) {
     symbol = (symbol.front() == '6' ? "sh" : "sz") + symbol;
@@ -120,7 +120,23 @@ Json CreateStrategy(Json config) {
         "(1 to 5).");
   }
 
-  Json strategy = {{"config", config},        {"last_price", nullptr},
+  return config;
+}
+
+void UpdateConfig(Json& strategy, Json config) {
+  config = ValidateConfig(std::move(config));
+  if (config.at("symbol") != strategy.at("config").at("symbol"))
+    throw std::invalid_argument("The stock symbol cannot be changed.");
+  if (config == strategy.at("config")) return;
+  if (config.at("step") != strategy.at("config").at("step"))
+    strategy["blocked"] = Json::array();
+  strategy["config"] = std::move(config);
+  RebuildOrders(strategy);
+  strategy["version"] = strategy.at("version").get<std::int64_t>() + 1;
+}
+
+Json CreateStrategy(Json config) {
+  Json strategy = {{"config", ValidateConfig(std::move(config))}, {"last_price", nullptr},
                    {"last_time", ""},         {"version", 1},
                    {"trades", Json::array()}, {"history", Json::array()},
                    {"blocked", Json::array()}};
@@ -223,10 +239,10 @@ void CorrectTrade(Json& strategy, const Json& input) {
   int price = ReadInteger(input, "price");
   int quantity = ReadInteger(input, "quantity");
   int step = strategy.at("config").at("step");
-  if (level % step || level < strategy.at("config").at("lower").get<int>() ||
-      level > strategy.at("config").at("upper").get<int>() - step) {
-    throw std::invalid_argument("Select a valid buy level.");
-  }
+  auto validLevel = [&](int value) {
+    return value % step == 0 && value >= strategy.at("config").at("lower").get<int>() &&
+           value <= strategy.at("config").at("upper").get<int>() - step;
+  };
 
   auto& trades = strategy.at("trades");
   auto it = trades.end();
@@ -240,6 +256,9 @@ void CorrectTrade(Json& strategy, const Json& input) {
   } else if (status == "missed") {
     throw std::invalid_argument("Select the trade to mark as missed.");
   }
+
+  if (!validLevel(level) && (it == trades.end() || it->at("level") != level))
+    throw std::invalid_argument("Select a valid buy level.");
 
   auto version = strategy.at("version").get<std::int64_t>();
   Json updated = {{"side", side},   {"status", status},
@@ -261,7 +280,8 @@ void CorrectTrade(Json& strategy, const Json& input) {
       strategy.at("history").push_back(prior);
       if (status == "missed" || quantity != prior.at("quantity").get<int>() ||
           level != prior.at("level").get<int>() || side != prior.at("side")) {
-        if (prior.value("kind", "") != "market") BlockLevel(strategy, prior);
+        if (prior.value("kind", "") != "market" && validLevel(prior.at("level")))
+          BlockLevel(strategy, prior);
       }
     }
     *it = updated;

@@ -78,6 +78,14 @@ void RegisterStrategyRoutes(httplib::Server& http, EncryptedApi& api,
   }));
 
   http.Post(
+      R"(/api/strategies/(\d+)/config)",
+      api.Wrap([&accounts, &strategies](const Request& request, Response&) {
+        auto user = accounts.CurrentUser(SessionToken(request));
+        return strategies.Update(user.at("id"), request.matches[1].str(),
+                                 ReadInput(request));
+      }));
+
+  http.Post(
       R"(/api/strategies/(\d+)/trades)",
       api.Wrap([&accounts, &strategies](const Request& request, Response&) {
         auto user = accounts.CurrentUser(SessionToken(request));

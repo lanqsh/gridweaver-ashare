@@ -150,6 +150,16 @@ function create(makePayload) {
     await refresh();
   });
 }
+function updateConfig(makePayload) {
+  run(async () => {
+    const id = selected.value;
+    ++refreshSequence;
+    const updated = await api(`strategies/${id}/config`, 'POST', makePayload());
+    strategies.value = strategies.value.map((s) => s.id === id ? updated : s);
+    open('detail', id);
+    notice.value = 'Strategy parameters saved.';
+  });
+}
 function trade(makePayload, saved) {
   run(async () => {
     await api(`strategies/${selected.value}/trades`, 'POST', makePayload());
@@ -191,7 +201,7 @@ function manage(path, method, data, saved) {
   <main :aria-busy="busy">
     <nav v-if="user">
       <button
-        :class="{active: ['list', 'detail', 'create'].includes(page)}"
+        :class="{active: ['list', 'detail', 'create', 'edit'].includes(page)}"
         :disabled="busy"
         @click="open('list')"
       >
@@ -269,11 +279,18 @@ function manage(path, method, data, saved) {
         @cancel="open('list')"
         @save="create"
       />
+      <StrategyForm
+        v-else-if="page === 'edit' && strategy"
+        :config="strategy.config"
+        @cancel="open('detail', selected)"
+        @save="updateConfig"
+      />
       <StrategyDetail
         v-else-if="page === 'detail' && strategy"
         :key="strategy.id"
         :strategy="strategy"
         @back="open('list')"
+        @edit-config="open('edit', selected)"
         @save="trade"
         @refresh="run(refresh)"
       />

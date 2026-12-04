@@ -8,6 +8,7 @@ namespace ash {
 using Json = nlohmann::json;
 
 Json CreateStrategy(Json config);
+void UpdateConfig(Json& strategy, Json config);
 void UpgradeStrategy(Json& strategy);
 
 void ApplyQuote(Json& strategy, int cents, const std::string& time);

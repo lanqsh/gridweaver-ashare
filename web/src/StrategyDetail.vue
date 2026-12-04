@@ -2,7 +2,7 @@
 import {ref, nextTick} from 'vue';
 import {cents, integer, uuid, yuan} from './api.js';
 const props = defineProps({strategy: Object});
-const emit = defineEmits(['save', 'back', 'refresh']);
+const emit = defineEmits(['save', 'back', 'refresh', 'edit-config']);
 const form = ref(null),
   editor = ref(null);
 const sideName = {buy: 'Buy', sell: 'Sell'},
@@ -64,7 +64,8 @@ function payload() {
     <h1>
       {{ strategy.config.symbol }} <small>#{{ strategy.id }}</small>
     </h1>
-    <button class="end" @click="emit('refresh')">Refresh</button>
+    <button class="end" @click="emit('edit-config')">Edit parameters</button>
+    <button @click="emit('refresh')">Refresh</button>
   </div>
   <section class="panel">
     <div class="quote">

@@ -1,8 +1,9 @@
 <script setup>
 import {reactive} from 'vue';
-import {cents, integer} from './api.js';
+import {cents, integer, yuan} from './api.js';
 import StrategyField from './StrategyField.vue';
 const emit = defineEmits(['save', 'cancel']);
+const props = defineProps({config: Object});
 const form = reactive({
   symbol: '',
   lower: '',
@@ -17,6 +18,10 @@ const prices = {
   upper: ['Upper bound', 'Highest allowed sell price.'],
   step: ['Grid spacing', 'Price difference between adjacent levels.'],
 };
+if (props.config) {
+  for (const key of Object.keys(form))
+    form[key] = key in prices ? yuan(props.config[key]) : String(props.config[key]);
+}
 function payload() {
   const data = {
     symbol: form.symbol.trim(),
@@ -32,11 +37,12 @@ function payload() {
 </script>
 <template>
   <form class="panel" @submit.prevent="emit('save', payload)">
-    <h1>Create strategy</h1>
+    <h1>{{ config ? 'Edit strategy parameters' : 'Create strategy' }}</h1>
     <div class="strategy-fields">
       <StrategyField id="symbol" name="Stock symbol" hint="Enter a Shanghai or Shenzhen A-share code.">
         <input aria-labelledby="symbol-name"
           v-model.trim="form.symbol"
+          :readonly="!!config"
           required
         />
       </StrategyField>
@@ -73,7 +79,7 @@ function payload() {
       </StrategyField>
     </div>
     <div class="actions">
-      <button class="primary">Create strategy</button>
+      <button class="primary">{{ config ? 'Save parameters' : 'Create strategy' }}</button>
       <button type="button" @click="emit('cancel')">Cancel</button>
     </div>
   </form>

@@ -25,6 +25,23 @@ int main() {
   Require(strategy.at("estimated") == 500 && strategy.at("confirmed") == 0 &&
           strategy.at("sellable") == 0);
 
+  auto edited = strategy;
+  auto config = edited.at("config");
+  config.update(ash::Json{{"step", 50}, {"levels", 1}, {"quantity", 200}});
+  ash::UpdateConfig(edited, config);
+  Require(edited.at("trades") == strategy.at("trades") &&
+          edited.at("last_time") == strategy.at("last_time") &&
+          edited.at("orders").size() == 1 &&
+          edited.at("orders").front().at("price") == 950 &&
+          edited.at("orders").front().at("quantity") == 200);
+  ash::CorrectTrade(edited, {{"id", "2"}, {"side", "buy"}, {"level", 980},
+                             {"price", 980}, {"quantity", 100}, {"status", "confirmed"}});
+  ash::ApplyQuote(edited, 960, "20261204093200");
+  Require(edited.at("confirmed") == 100 && edited.at("trades").size() == 3);
+  ash::ApplyQuote(edited, 950, "20261204093300");
+  Require(edited.at("trades").size() == 4 &&
+          edited.at("trades").back().at("quantity") == 200);
+
   auto partial = strategy;
   ash::CorrectTrade(partial, {{"id", "2"},
                               {"side", "buy"},
