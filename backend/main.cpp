@@ -1,5 +1,6 @@
 #include <httplib.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -403,6 +404,16 @@ static void RegisterRoutes(httplib::Server& http, Service& service) {
                       409, "Request ID already used for a different trade.");
                 }
               } else {
+                if (input.contains("expected_status")) {
+                  const auto& trades = strategy.at("trades");
+                  auto pending = std::find_if(trades.begin(), trades.end(), [&](const Json& trade) {
+                    return trade.at("id") == input.at("id");
+                  });
+                  if (input.at("expected_status") != "simulated" || pending == trades.end() ||
+                      pending->at("status") != "simulated") {
+                    throw HttpError(409, "This fill is no longer awaiting confirmation.");
+                  }
+                }
                 Query(db, "INSERT INTO requests VALUES(?,?,?)")
                     .Bind(1, id)
                     .Bind(2, nonce)

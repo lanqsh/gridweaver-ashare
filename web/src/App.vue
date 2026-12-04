@@ -1,8 +1,9 @@
 <script setup>
-import {ref, computed, onMounted} from 'vue';
+import {ref, computed, onMounted, onUnmounted} from 'vue';
 import {api, yuan} from './api.js';
 import StrategyForm from './StrategyForm.vue';
 import StrategyDetail from './StrategyDetail.vue';
+import FillConfirmation from './FillConfirmation.vue';
 import Users from './Users.vue';
 
 const user = ref(null),
@@ -20,6 +21,17 @@ const username = ref(''),
 const strategy = computed(() =>
   strategies.value.find((s) => s.id === selected.value),
 );
+const pending = computed(() => {
+  for (const s of strategies.value) {
+    const fill = s.trades.find((t) => t.status === 'simulated');
+    if (fill) return {strategy: s, fill};
+  }
+  return null;
+});
+let refreshSequence = 0;
+let polling = false;
+let timer;
+const pollError = ref('');
 function open(next, id = null) {
   page.value = next;
   selected.value = id;
@@ -28,6 +40,8 @@ function open(next, id = null) {
   bark.value = '';
 }
 function clearSession() {
+  ++refreshSequence;
+  pollError.value = '';
   user.value = null;
   strategies.value = [];
   users.value = [];
@@ -49,7 +63,47 @@ async function run(action) {
   }
 }
 async function refresh() {
-  strategies.value = await api('strategies');
+  const sequence = ++refreshSequence;
+  const result = await api('strategies');
+  if (sequence === refreshSequence) {
+    strategies.value = result;
+    pollError.value = '';
+  }
+}
+async function poll() {
+  if (!user.value || busy.value || polling) return;
+  const session = user.value;
+  polling = true;
+  try {
+    await refresh();
+  } catch (e) {
+    if (user.value === session && !busy.value) {
+      if (e.status === 401) clearSession();
+      else pollError.value = e.message;
+    }
+  } finally {
+    polling = false;
+  }
+}
+onMounted(() => {
+  timer = window.setInterval(poll, 15000);
+  window.addEventListener('focus', poll);
+});
+onUnmounted(() => {
+  window.clearInterval(timer);
+  window.removeEventListener('focus', poll);
+});
+function resolveFill(id, makePayload) {
+  run(async () => {
+    ++refreshSequence;
+    try {
+      const updated = await api(`strategies/${id}/trades`, 'POST', makePayload());
+      strategies.value = strategies.value.map((s) => s.id === id ? updated : s);
+    } catch (e) {
+      if (e.status === 409 || e.status === 404) await refresh();
+      throw e;
+    }
+  });
 }
 async function loadUsers() {
   users.value = await api('users');
@@ -163,6 +217,7 @@ function manage(path, method, data, saved) {
       </button>
     </nav>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="pollError" role="alert" class="error">{{ pollError }}</p>
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <p v-if="loading">Loading...</p>
     <fieldset v-else :disabled="busy">
@@ -246,5 +301,14 @@ function manage(path, method, data, saved) {
         @refresh="run(loadUsers)"
       />
     </fieldset>
+    <FillConfirmation
+      v-if="user && pending"
+      :key="`${pending.strategy.id}-${pending.fill.id}`"
+      :strategy="pending.strategy"
+      :fill="pending.fill"
+      :busy="busy"
+      :error="error || pollError"
+      @answer="resolveFill"
+    />
   </main>
 </template>
