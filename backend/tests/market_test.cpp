@@ -25,6 +25,7 @@ void ExpectRejection(F action) {
 std::string SampleQuote(size_t field = 0, std::string value = "1",
                         bool shenzhen = false) {
   std::vector<std::string> f(43);
+  f[0] = shenzhen ? "51" : "1";
   f[1] = "\xc6\xd6\xb7\xa2\x81\x7e";
   f[2] = shenzhen ? "000001" : "600000";
   f[3] = "10.29";
