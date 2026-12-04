@@ -9,9 +9,9 @@ const form = reactive({
   upper: '',
   step: '',
   anchor: '',
-  lots: 1,
-  levels: 1,
-  initial: 0,
+  lots: '',
+  levels: '',
+  initial: '',
 });
 const prices = {
   lower: ['Lower bound', 'Lowest allowed buy price.'],

@@ -40,7 +40,7 @@ button {
 }
 button span {
   padding-bottom: 2px;
-  background: repeating-linear-gradient(to right, currentColor 0 2px, transparent 2px 4px)
+  background: repeating-linear-gradient(to right, #9caf9f 0 4px, transparent 4px 8px)
     left bottom / 100% 1px no-repeat;
 }
 [role='tooltip'] {
