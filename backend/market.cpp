@@ -1,6 +1,7 @@
 #include "market.h"
 
 #include <curl/curl.h>
+
 #include <array>
 #include <charconv>
 #include <chrono>
@@ -155,7 +156,7 @@ void ValidateReply(View raw) {
   }
 }
 
-}
+}  // namespace detail
 
 std::string ShanghaiTimestamp() {
   using std::chrono::system_clock;
@@ -177,7 +178,8 @@ bool IsTradingMinute(std::string stamp) {
   return detail::SessionSeconds(stamp) >= 0;
 }
 
-bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes, std::size_t monitored) {
+bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes,
+                             std::size_t monitored) {
   int seconds = detail::SessionSeconds(now);
   int minute = seconds / 60;
   auto day = now.substr(0, 8);
@@ -198,7 +200,7 @@ bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes, std
 }
 
 Quote ParseObservation(std::string_view raw, std::string_view symbol,
-                              std::string_view now) {
+                       std::string_view now) {
   using detail::View;
   if (!detail::IsValidSymbol(symbol)) {
     throw std::runtime_error("invalid quote symbol");
@@ -249,7 +251,9 @@ Quote ParseObservation(std::string_view raw, std::string_view symbol,
   int quoted = detail::SessionSeconds(fields[30]);
   std::uint64_t volume = 0;
   if (!detail::IsDecimal(fields[6]) ||
-      std::from_chars(fields[6].data(), fields[6].data() + fields[6].size(), volume).ec != std::errc{}) {
+      std::from_chars(fields[6].data(), fields[6].data() + fields[6].size(),
+                      volume)
+              .ec != std::errc{}) {
     throw std::runtime_error("invalid quote volume");
   }
   if (current < 0 || quoted < 0 || fields[30] > now) {
@@ -265,7 +269,7 @@ Quote ParseObservation(std::string_view raw, std::string_view symbol,
 }
 
 int ParseQuote(std::string_view raw, std::string_view symbol,
-                      std::string_view now) {
+               std::string_view now) {
   auto quote = ParseObservation(raw, symbol, now);
   if (!quote.rejection.empty()) {
     throw std::runtime_error(quote.rejection);
@@ -286,8 +290,7 @@ Quote FetchQuote(std::string symbol, std::string now) {
   return ParseObservation(raw, symbol, received);
 }
 
-void PushNotification(std::string key, std::string title,
-                             std::string body) {
+void PushNotification(std::string key, std::string title, std::string body) {
   if (key.empty()) {
     throw std::runtime_error("missing Bark key");
   }
@@ -303,4 +306,4 @@ void PushNotification(std::string key, std::string title,
       detail::RequestBody("https://api.day.app/push", &payload));
 }
 
-}
+}  // namespace market

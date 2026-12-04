@@ -1,6 +1,7 @@
 #include "accounts.h"
 
 #include <regex>
+
 #include "auth.h"
 #include "request_error.h"
 
@@ -23,7 +24,8 @@ Accounts::Json Accounts::CurrentUser(const std::string& token, bool admin) {
           {"bark_enabled", bool(row.Number(3))}};
 }
 
-void Accounts::AddUser(const std::string& name, const std::string& password, bool admin) {
+void Accounts::AddUser(const std::string& name, const std::string& password,
+                       bool admin) {
   if (name.empty() || name.size() > 80) {
     throw HttpError(400, "Invalid username length.");
   }
@@ -56,8 +58,7 @@ void Accounts::EnsureAdmin(const std::string& password) {
 std::string Accounts::Login(const Json& input) {
   Query row(db, "SELECT id,hash FROM users WHERE name=?");
   row.Bind(1, input.at("username").get<std::string>());
-  if (!row.Next() ||
-      !PasswordMatches(input.at("password"), row.Text(1))) {
+  if (!row.Next() || !PasswordMatches(input.at("password"), row.Text(1))) {
     throw HttpError(401, "Invalid username or password.");
   }
 
@@ -71,9 +72,7 @@ std::string Accounts::Login(const Json& input) {
 }
 
 void Accounts::Logout(const std::string& token) {
-  Query(db, "DELETE FROM sessions WHERE token=?")
-      .Bind(1, token)
-      .Next();
+  Query(db, "DELETE FROM sessions WHERE token=?").Bind(1, token).Next();
 }
 
 void Accounts::SetBark(int uid, const std::string& key) {
@@ -86,9 +85,7 @@ void Accounts::SetBark(int uid, const std::string& key) {
       .Bind(2, uid)
       .Next();
   if (key.empty()) {
-    Query(db, "DELETE FROM outbox WHERE uid=?")
-        .Bind(1, uid)
-        .Next();
+    Query(db, "DELETE FROM outbox WHERE uid=?").Bind(1, uid).Next();
   }
   tx.Commit();
 }
@@ -104,7 +101,8 @@ Accounts::Json Accounts::List() {
   return list;
 }
 
-void Accounts::ChangePassword(const std::string& id, const std::string& password) {
+void Accounts::ChangePassword(const std::string& id,
+                              const std::string& password) {
   Transaction tx(db);
   Query(db, "UPDATE users SET hash=? WHERE id=?")
       .Bind(1, HashPassword(password, RandomToken()))

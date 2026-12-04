@@ -1,10 +1,12 @@
-#include "logger.h"
 #include "background_workers.h"
 
 #include <chrono>
+
+#include "logger.h"
 #include "service.h"
 
-BackgroundWorkers::BackgroundWorkers(Service& service) : service_(service), polling_([this] { Poll(); }) {
+BackgroundWorkers::BackgroundWorkers(Service& service)
+    : service_(service), polling_([this] { Poll(); }) {
   try {
     sending_ = std::thread([this] { Send(); });
   } catch (...) {

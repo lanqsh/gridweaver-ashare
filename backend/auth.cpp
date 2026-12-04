@@ -3,6 +3,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+
 #include <array>
 #include <stdexcept>
 
@@ -24,8 +25,7 @@ std::string RandomToken() {
   return HexBytes(bytes.data(), bytes.size());
 }
 
-std::string HashPassword(const std::string& password,
-                                const std::string& salt) {
+std::string HashPassword(const std::string& password, const std::string& salt) {
   if (password.size() < 8 || password.size() > 256) {
     throw std::invalid_argument("Passwords must be 8 to 256 bytes long.");
   }
@@ -40,8 +40,7 @@ std::string HashPassword(const std::string& password,
   return salt + ":" + HexBytes(hash.data(), hash.size());
 }
 
-bool PasswordMatches(const std::string& password,
-                            const std::string& stored) {
+bool PasswordMatches(const std::string& password, const std::string& stored) {
   if (password.size() < 8 || password.size() > 256) {
     return false;
   }

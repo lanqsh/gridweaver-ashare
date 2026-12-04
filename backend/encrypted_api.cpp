@@ -2,8 +2,9 @@
 
 #include <optional>
 #include <regex>
-#include "request_error.h"
+
 #include "logger.h"
+#include "request_error.h"
 
 std::string SessionToken(const Request& request) {
   static const std::regex cookie("(?:^|; *)ash_session=([0-9a-f]{64})(?:;|$)");
@@ -51,8 +52,7 @@ httplib::Server::Handler EncryptedApi::Wrap(Handler handler) {
     std::optional<wire::Keys> keys;
     const auto binding = encrypted.method + "\n" + encrypted.path;
     try {
-      keys.emplace(
-          server_key.Server(encrypted.get_header_value("X-Wire-Key")));
+      keys.emplace(server_key.Server(encrypted.get_header_value("X-Wire-Key")));
       const bool header =
           encrypted.method == "GET" || encrypted.method == "DELETE";
       if (encrypted.target != encrypted.path ||
@@ -60,9 +60,9 @@ httplib::Server::Handler EncryptedApi::Wrap(Handler handler) {
           encrypted.get_header_value_count("X-Wire-Key") != 1 ||
           encrypted.get_header_value_count("X-Wire-Data") !=
               (header ? 1u : 0u) ||
-          (header ? !encrypted.body.empty()
-                  : encrypted.get_header_value("Content-Type") !=
-                        "text/plain")) {
+          (header
+               ? !encrypted.body.empty()
+               : encrypted.get_header_value("Content-Type") != "text/plain")) {
         throw HttpError(400, "Invalid encrypted request.");
       }
 

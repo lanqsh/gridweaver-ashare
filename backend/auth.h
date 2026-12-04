@@ -5,10 +5,8 @@
 
 std::string RandomToken();
 
-std::string HashPassword(const std::string& password,
-                                const std::string& salt);
+std::string HashPassword(const std::string& password, const std::string& salt);
 
-bool PasswordMatches(const std::string& password,
-                            const std::string& stored);
+bool PasswordMatches(const std::string& password, const std::string& stored);
 
 #endif

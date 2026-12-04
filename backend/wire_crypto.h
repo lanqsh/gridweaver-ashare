@@ -127,6 +127,6 @@ inline std::string Open(const Key& key, const std::string& encoded,
   return result;
 }
 
-}
+}  // namespace wire
 
 #endif

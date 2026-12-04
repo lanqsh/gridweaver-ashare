@@ -1,6 +1,7 @@
 #include <curl/curl.h>
-#include "logger.h"
+
 #include "background_workers.h"
+#include "logger.h"
 #include "routes.h"
 #include "settings.h"
 

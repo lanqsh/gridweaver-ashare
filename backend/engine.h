@@ -13,6 +13,6 @@ void UpgradeStrategy(Json& strategy);
 void ApplyQuote(Json& strategy, int cents, const std::string& time);
 
 void CorrectTrade(Json& strategy, const Json& input);
-}
+}  // namespace ash
 
 #endif

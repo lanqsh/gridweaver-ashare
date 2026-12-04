@@ -3,8 +3,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <utility>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 static std::string TrimSetting(const std::string& text) {
   auto first = text.find_first_not_of(" \t\r\n");
@@ -16,11 +16,11 @@ static std::string TrimSetting(const std::string& text) {
 
 Settings Settings::Load() {
   nlohmann::json settings = {{"host", "127.0.0.1"},
-                   {"http_port", "8090"},
-                   {"db_path", "ashare.db"},
-                   {"log_level", "debug"},
-                   {"log_file", "gridweaver-ashare.log"},
-                   {"default_password", ""}};
+                             {"http_port", "8090"},
+                             {"db_path", "ashare.db"},
+                             {"log_level", "debug"},
+                             {"log_file", "gridweaver-ashare.log"},
+                             {"default_password", ""}};
 
   if (std::filesystem::exists("server.properties")) {
     std::ifstream file("server.properties");
@@ -72,6 +72,7 @@ Settings Settings::Load() {
       settings.at("host") == "" || settings.at("db_path") == "") {
     throw std::runtime_error("Invalid host, port, or database setting");
   }
-  return {settings.at("host"), settings.at("http_port"), settings.at("db_path"),
-          settings.at("log_level"), settings.at("log_file"), settings.at("default_password")};
+  return {settings.at("host"),     settings.at("http_port"),
+          settings.at("db_path"),  settings.at("log_level"),
+          settings.at("log_file"), settings.at("default_password")};
 }

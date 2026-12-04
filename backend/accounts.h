@@ -12,7 +12,8 @@ class Accounts {
 
   Json CurrentUser(const std::string& token, bool admin = false);
 
-  void AddUser(const std::string& name, const std::string& password, bool admin);
+  void AddUser(const std::string& name, const std::string& password,
+               bool admin);
 
   void EnsureAdmin(const std::string& password);
 

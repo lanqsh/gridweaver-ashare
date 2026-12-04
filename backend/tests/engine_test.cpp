@@ -41,7 +41,8 @@ int main() {
 
   auto restarted = ash::Json::parse(strategy.dump());
   ash::ApplyQuote(restarted, 1000, "20261207093000");
-  Require(restarted.at("sellable") == 500 && restarted.at("orders").size() == 4);
+  Require(restarted.at("sellable") == 500 &&
+          restarted.at("orders").size() == 4);
   ash::ApplyQuote(restarted, 1020, "20261207093100");
   Require(restarted.at("estimated") == 400 && restarted.at("sellable") == 400);
   ash::ApplyQuote(restarted, 1040, "20261207093200");

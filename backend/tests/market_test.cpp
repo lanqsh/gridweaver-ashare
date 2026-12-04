@@ -1,7 +1,7 @@
-#include <stdexcept>
 #include "../market.h"
 
 #include <iostream>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -98,7 +98,8 @@ void CheckMarket() {
   market::VolumeMonitor monitor;
   market::VolumeMonitor::Volumes volumes{{"sh600000", 0}, {"sz000001", 42}};
   auto closed = [&](int minute) {
-    return monitor.IsClosed("2026120409" + std::to_string(minute) + "00", volumes, 2);
+    return monitor.IsClosed("2026120409" + std::to_string(minute) + "00",
+                            volumes, 2);
   };
   for (int minute = 30; minute < 39; ++minute) {
     Check(!closed(minute), "closed before ten equal checks");
@@ -123,7 +124,7 @@ void CheckMarket() {
   }
   ExpectRejection([&] { PushNotification("private-key", "\xff", "message"); });
 }
-}
+}  // namespace
 
 int main() {
   try {

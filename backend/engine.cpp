@@ -25,12 +25,15 @@ static std::string TradeDay(const std::string& time) {
     std::tm date{};
     date.tm_year = std::stoi(time.substr(0, 4)) - 1900;
     date.tm_mon = std::stoi(time.substr(5, 2)) - 1;
-    date.tm_mday = std::stoi(time.substr(8, 2)) + (std::stoi(time.substr(11, 2)) >= 16);
+    date.tm_mday =
+        std::stoi(time.substr(8, 2)) + (std::stoi(time.substr(11, 2)) >= 16);
     date.tm_hour = 12;
     date.tm_isdst = -1;
-    if (std::mktime(&date) == -1) throw std::invalid_argument("Invalid fill time.");
+    if (std::mktime(&date) == -1)
+      throw std::invalid_argument("Invalid fill time.");
     char day[9];
-    if (!std::strftime(day, sizeof(day), "%Y%m%d", &date)) throw std::invalid_argument("Invalid fill date.");
+    if (!std::strftime(day, sizeof(day), "%Y%m%d", &date))
+      throw std::invalid_argument("Invalid fill date.");
     return day;
   }
   return time.substr(0, 8);
@@ -73,11 +76,17 @@ static void RebuildOrders(Json& strategy) {
   std::int64_t above = static_cast<std::int64_t>(price / step) * step + step;
   for (int i = 0; i < levels; ++i, below -= step, above += step) {
     if (below >= lower && below + step <= upper) {
-      orders.push_back({{"side", "buy"}, {"price", below}, {"level", below}, {"quantity", size}});
+      orders.push_back({{"side", "buy"},
+                        {"price", below},
+                        {"level", below},
+                        {"quantity", size}});
     }
     if (above <= upper && above - step >= lower && available > 0) {
       auto quantity = std::min<std::int64_t>(available, size);
-      orders.push_back({{"side", "sell"}, {"price", above}, {"level", above - step}, {"quantity", quantity}});
+      orders.push_back({{"side", "sell"},
+                        {"price", above},
+                        {"level", above - step},
+                        {"quantity", quantity}});
       available -= quantity;
     }
   }
@@ -183,11 +192,19 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   int batch = config.at("levels").get<int>() * config.at("quantity").get<int>();
   int step = config.at("step");
   int level = cents - cents % step;
-  if (level >= config.at("lower").get<int>() && level <= config.at("upper").get<int>() - step &&
+  if (level >= config.at("lower").get<int>() &&
+      level <= config.at("upper").get<int>() - step &&
       strategy.at("estimated").get<std::int64_t>() < 2LL * batch) {
-    strategy.at("trades").push_back({{"kind", "market"}, {"side", "buy"}, {"level", level},
-        {"price", cents}, {"quantity", batch}, {"time", time}, {"version", version},
-        {"status", "simulated"}, {"id", std::to_string(strategy.at("trades").size() + 1)}});
+    strategy.at("trades").push_back(
+        {{"kind", "market"},
+         {"side", "buy"},
+         {"level", level},
+         {"price", cents},
+         {"quantity", batch},
+         {"time", time},
+         {"version", version},
+         {"status", "simulated"},
+         {"id", std::to_string(strategy.at("trades").size() + 1)}});
     RebuildOrders(strategy);
   }
 
@@ -254,4 +271,4 @@ void CorrectTrade(Json& strategy, const Json& input) {
   RebuildOrders(strategy);
 }
 
-}
+}  // namespace ash

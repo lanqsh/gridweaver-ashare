@@ -1,14 +1,15 @@
-#include <algorithm>
 #include "strategies.h"
+
+#include <algorithm>
 
 #include "request_error.h"
 
-Strategies::Strategies(Service& service) : service(service), db(service.database()) {}
+Strategies::Strategies(Service& service)
+    : service(service), db(service.database()) {}
 
 Json Strategies::List(int uid) {
   Json list = Json::array();
-  Query row(db,
-            "SELECT id,doc FROM strategies WHERE uid=? ORDER BY id");
+  Query row(db, "SELECT id,doc FROM strategies WHERE uid=? ORDER BY id");
   row.Bind(1, uid);
   while (row.Next()) {
     auto strategy = Json::parse(row.Text(1));
@@ -35,8 +36,7 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
     throw HttpError(400, "A valid request ID is required.");
   }
   Transaction tx(db);
-  Query row(db,
-            "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
+  Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
   row.Bind(1, sid).Bind(2, uid);
   if (!row.Next()) {
     throw HttpError(404, "Strategy not found.");
@@ -50,17 +50,16 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   previous_request.Bind(1, id).Bind(2, nonce);
   if (previous_request.Next()) {
     if (previous_request.Text(0) != input.dump()) {
-      throw HttpError(
-          409, "Request ID already used for a different trade.");
+      throw HttpError(409, "Request ID already used for a different trade.");
     }
   } else {
     if (input.contains("expected_status")) {
       const auto& trades = strategy.at("trades");
-      auto pending = std::find_if(trades.begin(), trades.end(), [&](const Json& trade) {
-        return trade.at("id") == input.at("id");
-      });
-      if (input.at("expected_status") != "simulated" || pending == trades.end() ||
-          pending->at("status") != "simulated") {
+      auto pending = std::find_if(
+          trades.begin(), trades.end(),
+          [&](const Json& trade) { return trade.at("id") == input.at("id"); });
+      if (input.at("expected_status") != "simulated" ||
+          pending == trades.end() || pending->at("status") != "simulated") {
         throw HttpError(409, "This fill is no longer awaiting confirmation.");
       }
     }
@@ -76,8 +75,7 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
     }
     ash::CorrectTrade(strategy, input);
     service.Save(id, strategy);
-    if (!input.contains("id") ||
-        before.at("orders") != strategy.at("orders") ||
+    if (!input.contains("id") || before.at("orders") != strategy.at("orders") ||
         before.at("estimated") != strategy.at("estimated")) {
       service.Notify(uid, before, strategy, "Trade record updated");
     }

@@ -23,8 +23,9 @@ class Service {
   void Notify(std::int64_t uid, const Json& before, const Json& state,
               const std::string& reason, bool opening = false);
 
-  void Tick(const std::string& now,
-            const std::function<market::Quote(std::string, std::string)>& fetch);
+  void Tick(
+      const std::string& now,
+      const std::function<market::Quote(std::string, std::string)>& fetch);
 
   bool Deliver(
       const std::function<void(std::string, std::string, std::string)>& send);

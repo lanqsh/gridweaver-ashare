@@ -14,7 +14,7 @@ using View = std::string_view;
 bool IsDecimal(View text);
 
 void ValidateReply(View raw);
-}
+}  // namespace detail
 
 std::string ShanghaiTimestamp();
 
@@ -30,7 +30,8 @@ class VolumeMonitor {
  public:
   using Volumes = std::map<std::string, std::uint64_t>;
 
-  bool IsClosed(const std::string& now, const Volumes& volumes, std::size_t monitored);
+  bool IsClosed(const std::string& now, const Volumes& volumes,
+                std::size_t monitored);
 
  private:
   Volumes previous_;
@@ -40,15 +41,14 @@ class VolumeMonitor {
 };
 
 Quote ParseObservation(std::string_view raw, std::string_view symbol,
-                              std::string_view now);
+                       std::string_view now);
 
 int ParseQuote(std::string_view raw, std::string_view symbol,
-                      std::string_view now);
+               std::string_view now);
 
 Quote FetchQuote(std::string symbol, std::string now);
 
-void PushNotification(std::string key, std::string title,
-                             std::string body);
-}
+void PushNotification(std::string key, std::string title, std::string body);
+}  // namespace market
 
 #endif

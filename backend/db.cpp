@@ -3,12 +3,12 @@
 #include <stdexcept>
 
 Database::Database(const char* path) {
-    if (sqlite3_open(path, &handle_) != SQLITE_OK) {
-      throw std::runtime_error("cannot open database");
-    }
-    sqlite3_busy_timeout(handle_, 5000);
-    Execute("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;");
-    Execute(R"SQL(
+  if (sqlite3_open(path, &handle_) != SQLITE_OK) {
+    throw std::runtime_error("cannot open database");
+  }
+  sqlite3_busy_timeout(handle_, 5000);
+  Execute("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;");
+  Execute(R"SQL(
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS users(
         id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, hash TEXT NOT NULL,
@@ -33,72 +33,72 @@ Database::Database(const char* path) {
       PRAGMA user_version=1;
       COMMIT;
     )SQL");
-  }
+}
 
 Database::~Database() { sqlite3_close(handle_); }
 
 void Database::Execute(const char* sql) {
-    if (sqlite3_exec(handle_, sql, nullptr, nullptr, nullptr) != SQLITE_OK) {
-      throw std::runtime_error(sqlite3_errmsg(handle_));
-    }
+  if (sqlite3_exec(handle_, sql, nullptr, nullptr, nullptr) != SQLITE_OK) {
+    throw std::runtime_error(sqlite3_errmsg(handle_));
   }
+}
 
 sqlite3* Database::handle() const { return handle_; }
 
-Query::Query(Database& database, const char* sql) : database_(database.handle()) {
-    Check(sqlite3_prepare_v2(database_, sql, -1, &statement_, nullptr));
-  }
+Query::Query(Database& database, const char* sql)
+    : database_(database.handle()) {
+  Check(sqlite3_prepare_v2(database_, sql, -1, &statement_, nullptr));
+}
 
 Query::~Query() { sqlite3_finalize(statement_); }
 
 Query& Query::Bind(int index, std::int64_t value) {
-    Check(sqlite3_bind_int64(statement_, index, value));
-    return *this;
-  }
+  Check(sqlite3_bind_int64(statement_, index, value));
+  return *this;
+}
 
 Query& Query::Bind(int index, const std::string& value) {
-    Check(sqlite3_bind_text(statement_, index, value.data(),
-                            static_cast<int>(value.size()), SQLITE_TRANSIENT));
-    return *this;
-  }
+  Check(sqlite3_bind_text(statement_, index, value.data(),
+                          static_cast<int>(value.size()), SQLITE_TRANSIENT));
+  return *this;
+}
 
 bool Query::Next() {
-    int rc = sqlite3_step(statement_);
-    if (rc == SQLITE_ROW) {
-      return true;
-    }
-    if (rc == SQLITE_DONE) {
-      return false;
-    }
-    throw std::runtime_error(sqlite3_errmsg(database_));
+  int rc = sqlite3_step(statement_);
+  if (rc == SQLITE_ROW) {
+    return true;
   }
+  if (rc == SQLITE_DONE) {
+    return false;
+  }
+  throw std::runtime_error(sqlite3_errmsg(database_));
+}
 
 std::int64_t Query::Number(int index) const {
-    return sqlite3_column_int64(statement_, index);
-  }
+  return sqlite3_column_int64(statement_, index);
+}
 
 std::string Query::Text(int index) const {
-    return reinterpret_cast<const char*>(
-        sqlite3_column_text(statement_, index));
-  }
+  return reinterpret_cast<const char*>(sqlite3_column_text(statement_, index));
+}
 
 void Query::Check(int result) {
-    if (result != SQLITE_OK) {
-      throw std::runtime_error(sqlite3_errmsg(database_));
-    }
+  if (result != SQLITE_OK) {
+    throw std::runtime_error(sqlite3_errmsg(database_));
   }
+}
 
 Transaction::Transaction(Database& database) : database_(database) {
-    database_.Execute("BEGIN IMMEDIATE");
-  }
+  database_.Execute("BEGIN IMMEDIATE");
+}
 
 void Transaction::Commit() {
-    database_.Execute("COMMIT");
-    committed_ = true;
-  }
+  database_.Execute("COMMIT");
+  committed_ = true;
+}
 
 Transaction::~Transaction() {
-    if (!committed_) {
-      sqlite3_exec(database_.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
-    }
+  if (!committed_) {
+    sqlite3_exec(database_.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
   }
+}

@@ -5,6 +5,7 @@
 #include <map>
 #include <sstream>
 #include <vector>
+
 #include "logger.h"
 
 static std::string FormatYuan(int cents) {
@@ -35,13 +36,16 @@ void Service::Save(std::int64_t id, const Json& state) {
 }
 
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
-            const std::string& reason, bool opening) {
+                     const std::string& reason, bool opening) {
   std::string body;
-  for (auto i = before.at("trades").size(); i < state.at("trades").size(); ++i) {
+  for (auto i = before.at("trades").size(); i < state.at("trades").size();
+       ++i) {
     const auto& fill = state.at("trades").at(i);
     if (fill.value("kind", "") == "market") {
-      body += "Market replenishment: buy " + std::to_string(fill.at("quantity").get<int>()) +
-              " shares (reference " + FormatYuan(fill.at("price")) + " CNY). Confirm actual fill.\n";
+      body += "Market replenishment: buy " +
+              std::to_string(fill.at("quantity").get<int>()) +
+              " shares (reference " + FormatYuan(fill.at("price")) +
+              " CNY). Confirm actual fill.\n";
     }
   }
   if (!opening) {
@@ -54,12 +58,15 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
   }
 
   const auto reference = opening ? state.at("last_price").get<int>() : 0;
-  body += opening ? "Orders within +/-10% of " + FormatYuan(reference) + " CNY:\n"
-                  : "Current recommendations:\n";
+  body += opening
+              ? "Orders within +/-10% of " + FormatYuan(reference) + " CNY:\n"
+              : "Current recommendations:\n";
   bool listed = false;
   for (const auto& order : state.at("orders")) {
     const auto price = order.at("price").get<int>();
-    if (opening && (10LL * price < 9LL * reference || 10LL * price > 11LL * reference)) continue;
+    if (opening &&
+        (10LL * price < 9LL * reference || 10LL * price > 11LL * reference))
+      continue;
     body += FormatOrder(order) + "\n";
     listed = true;
   }
@@ -78,15 +85,17 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
       .Next();
 }
 
-void Service::Tick(const std::string& now,
-          const std::function<market::Quote(std::string, std::string)>& fetch) {
+void Service::Tick(
+    const std::string& now,
+    const std::function<market::Quote(std::string, std::string)>& fetch) {
   const auto minute = now.substr(0, 12);
   const auto day = now.substr(0, 8);
   std::map<std::string, std::vector<std::int64_t>> groups;
   {
     std::lock_guard lock(mutex_);
     if (Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
-            .Bind(1, day).Next()) {
+            .Bind(1, day)
+            .Next()) {
       return;
     }
     Query rows(database_, "SELECT id,doc FROM strategies WHERE minute<>?");
@@ -131,8 +140,10 @@ void Service::Tick(const std::string& now,
   if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
     std::lock_guard lock(mutex_);
     Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
-        .Bind(1, day).Next();
-    LOG_DEBUG() << "Market closed: unchanged volume across all monitored stocks";
+        .Bind(1, day)
+        .Next();
+    LOG_DEBUG()
+        << "Market closed: unchanged volume across all monitored stocks";
     return;
   }
   for (const auto& [symbol, price] : prices) {
@@ -156,11 +167,11 @@ void Service::Tick(const std::string& now,
                opening && filled ? "Opening orders and simulated fills"
                : filled          ? "Simulated fill"
                : opening         ? "Opening orders"
-                                 : "Updated orders", opening);
+                                 : "Updated orders",
+               opening);
       }
 
-      Query(database_,
-            "UPDATE strategies SET doc=?,minute=?,day=? WHERE id=?")
+      Query(database_, "UPDATE strategies SET doc=?,minute=?,day=? WHERE id=?")
           .Bind(1, state.dump())
           .Bind(2, minute)
           .Bind(3, day)
@@ -202,9 +213,8 @@ bool Service::Deliver(
   } catch (const std::exception&) {
     LOG_WARNING() << "Bark delivery " << id << " failed; queued for retry";
     std::lock_guard lock(mutex_);
-    Query(
-        database_,
-        "UPDATE outbox SET attempts=attempts+1,due=unixepoch()+? WHERE id=?")
+    Query(database_,
+          "UPDATE outbox SET attempts=attempts+1,due=unixepoch()+? WHERE id=?")
         .Bind(1, 5LL << std::min<std::int64_t>(attempts, 9))
         .Bind(2, id)
         .Next();
