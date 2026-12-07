@@ -46,8 +46,9 @@ void EncryptedApi::Configure(httplib::Server& http) {
   });
 }
 
-httplib::Server::Handler EncryptedApi::Wrap(Handler handler) {
-  return [this, handler](const Request& encrypted, Response& response) {
+httplib::Server::Handler EncryptedApi::Wrap(
+    Handler handler, std::function<void(const Request&)> after) {
+  return [this, handler, after](const Request& encrypted, Response& response) {
     Json result;
     std::optional<wire::Keys> keys;
     const auto binding = encrypted.method + "\n" + encrypted.path;
@@ -80,8 +81,13 @@ httplib::Server::Handler EncryptedApi::Wrap(Handler handler) {
         throw HttpError(400, "Invalid request body.");
       }
 
-      std::lock_guard lock(mutex_);
-      result = handler(request, response);
+      {
+        std::lock_guard lock(mutex_);
+        result = handler(request, response);
+      }
+      if (after) {
+        after(request);
+      }
     } catch (const HttpError& e) {
       response.status = e.status;
       result = {{"error", e.what()}};

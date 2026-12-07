@@ -48,9 +48,10 @@ int ParseQuote(std::string_view raw, std::string_view symbol,
 
 Quote FetchQuote(std::string symbol, std::string now);
 
-std::string BarkDeviceKey(const std::string& url, const std::string& origin);
-void PushNotification(std::string destination, std::string title, std::string body,
-                      const std::string& origin);
+std::string BarkDeviceKey(const std::string& destination,
+                          const std::string& origin);
+void PushNotification(std::string destination, std::string title,
+                      std::string body, const std::string& origin);
 }  // namespace market
 
 #endif

@@ -37,7 +37,7 @@ function open(next, id = null) {
   selected.value = id;
   error.value = '';
   notice.value = '';
-  bark.value = next === 'settings' ? user.value.bark_url : '';
+  bark.value = next === 'settings' ? user.value.bark_key : '';
 }
 function clearSession() {
   ++refreshSequence;
@@ -136,10 +136,15 @@ function login() {
 }
 function saveBark() {
   run(async () => {
-    await api('bark', 'POST', {key: bark.value.trim()});
+    try {
+      await api('bark', 'POST', {key: bark.value.trim()});
+    } catch (e) {
+      if (e.status === 502) user.value = await api('me');
+      throw e;
+    }
     user.value = await api('me');
-    bark.value = user.value.bark_url;
-    notice.value = 'Notification settings saved.';
+    bark.value = user.value.bark_key;
+    notice.value = bark.value ? 'Settings saved. Bark accepted the confirmation notification.' : 'Notifications disabled.';
   });
 }
 function create(makePayload) {
@@ -302,12 +307,12 @@ function manage(path, method, data, saved) {
         <h1>Bark notifications</h1>
         <p>
           Notifications are {{ user.bark_enabled ? 'enabled' : 'disabled' }}.
-          Save an empty URL to turn notifications off.
+          Save an empty key to turn notifications off.
         </p>
         <label
-          >Full Bark device URL<input
+          >Bark device key<input
             v-model="bark"
-            type="url"
+            type="text"
             autocomplete="off" /></label
         ><button class="primary">Save settings</button>
       </form>

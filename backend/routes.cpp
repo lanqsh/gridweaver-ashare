@@ -26,11 +26,15 @@ void RegisterAccountRoutes(httplib::Server& http, EncryptedApi& api,
   }));
 
   http.Post("/api/bark",
-            api.Wrap([&accounts](const Request& request, Response&) {
-              auto user = accounts.CurrentUser(SessionToken(request));
-              accounts.SetBark(user.at("id"), ReadInput(request).at("key"));
-              return Json::object();
-            }));
+            api.Wrap(
+                [&accounts](const Request& request, Response&) {
+                  auto user = accounts.CurrentUser(SessionToken(request));
+                  accounts.SetBark(user.at("id"), ReadInput(request).at("key"));
+                  return Json::object();
+                },
+                [&accounts](const Request& request) {
+                  accounts.ConfirmBark(ReadInput(request).at("key"));
+                }));
 
   http.Get("/api/users",
            api.Wrap([&accounts](const Request& request, Response&) {

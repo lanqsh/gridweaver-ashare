@@ -24,7 +24,8 @@ class EncryptedApi {
 
   using Handler = std::function<Json(const Request&, Response&)>;
 
-  httplib::Server::Handler Wrap(Handler handler);
+  httplib::Server::Handler Wrap(Handler handler,
+                                std::function<void(const Request&)> after = {});
 
  private:
   std::mutex& mutex_;

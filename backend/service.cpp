@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include "logger.h"
@@ -57,23 +58,43 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
     }
   }
 
-  const auto reference = opening ? state.at("last_price").get<int>() : 0;
-  body += opening
-              ? "Orders within +/-10% of " + FormatYuan(reference) + " CNY:\n"
-              : "Current recommendations:\n";
-  bool listed = false;
-  for (const auto& order : state.at("orders")) {
-    const auto price = order.at("price").get<int>();
-    if (opening &&
-        (10LL * price < 9LL * reference || 10LL * price > 11LL * reference))
-      continue;
-    body += FormatOrder(order) + "\n";
-    listed = true;
+  const auto& orders = state.at("orders");
+  if (opening) {
+    body +=
+        "Nearest orders to " + FormatYuan(state.at("last_price")) + " CNY:\n";
+    const Json* buy = nullptr;
+    const Json* sell = nullptr;
+    for (const auto& order : orders) {
+      if (order.at("side") == "buy") {
+        if (!buy || order.at("price") > buy->at("price")) {
+          buy = &order;
+        }
+      } else if (!sell || order.at("price") < sell->at("price")) {
+        sell = &order;
+      }
+    }
+    if (buy) {
+      body += FormatOrder(*buy) + "\n";
+    }
+    if (sell) {
+      body += FormatOrder(*sell) + "\n";
+    }
+  } else {
+    body += "Current recommendations:\n";
+    for (const auto& order : orders) {
+      body += FormatOrder(order) + "\n";
+    }
   }
-  if (!listed) {
-    body += opening ? "No orders in this range" : "No open orders";
+  if (orders.empty()) {
+    body += "No open orders";
   }
 
+  QueueNotification(uid, state, reason, body);
+}
+
+bool Service::QueueNotification(std::int64_t uid, const Json& state,
+                                const std::string& reason,
+                                const std::string& body) {
   auto title =
       state.at("config").at("symbol").get<std::string>() + " · " + reason;
   Query(database_,
@@ -83,6 +104,27 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
       .Bind(2, body)
       .Bind(3, uid)
       .Next();
+  return sqlite3_changes(database_.handle()) != 0;
+}
+
+void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
+  auto seen = state.value("nearby_alerts", Json::object());
+  std::string body;
+  for (const auto& order : state.at("orders")) {
+    int target = order.at("price");
+    auto side = order.at("side").get<std::string>();
+    int gap = side == "buy" ? price - target : target - price;
+    auto key = side + std::to_string(target);
+    if (gap > 0 && 100LL * gap <= target && !seen.contains(key)) {
+      body += FormatOrder(order) + "\n";
+      seen[key] = true;
+    }
+  }
+  if (!body.empty() && QueueNotification(uid, state, "Orders within 1%",
+                                         "Current price: " + FormatYuan(price) +
+                                             " CNY\n" + body)) {
+    state["nearby_alerts"] = std::move(seen);
+  }
 }
 
 void Service::Tick(
@@ -169,6 +211,11 @@ void Service::Tick(
                : opening         ? "Opening orders"
                                  : "Updated orders",
                opening);
+      }
+      if (opening) {
+        state.erase("nearby_alerts");
+      } else {
+        NotifyNearby(uid, state, price);
       }
 
       Query(database_, "UPDATE strategies SET doc=?,minute=?,day=? WHERE id=?")

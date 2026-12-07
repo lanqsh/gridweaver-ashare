@@ -16,13 +16,11 @@ static std::string TrimSetting(const std::string& text) {
 }
 
 Settings Settings::Load() {
-  nlohmann::json settings = {{"host", "127.0.0.1"},
-                             {"http_port", "8090"},
-                             {"db_path", "ashare.db"},
-                             {"bark_server_url", ""},
-                             {"log_level", "debug"},
-                             {"log_file", "gridweaver-ashare.log"},
-                             {"default_password", ""}};
+  nlohmann::json settings = {
+      {"host", "127.0.0.1"},    {"http_port", "8090"},
+      {"db_path", "ashare.db"}, {"bark_server_url", ""},
+      {"log_level", "debug"},   {"log_file", "gridweaver-ashare.log"},
+      {"default_password", ""}};
 
   if (std::filesystem::exists("server.properties")) {
     std::ifstream file("server.properties");
@@ -75,11 +73,20 @@ Settings Settings::Load() {
     throw std::runtime_error("Invalid host, port, or database setting");
   }
   auto bark = settings.at("bark_server_url").get<std::string>();
-  if (!bark.empty() && bark.back() == '/') bark.pop_back();
-  if (!bark.empty() && !std::regex_match(bark, std::regex(R"(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)"))) {
-    throw std::runtime_error("Invalid bark_server_url: expected an HTTP(S) origin");
+  if (!bark.empty() && bark.back() == '/') {
+    bark.pop_back();
   }
-  return {settings.at("host"),     settings.at("http_port"),
-          settings.at("db_path"),  settings.at("log_level"),
-          settings.at("log_file"), settings.at("default_password"), bark};
+  if (!bark.empty() &&
+      !std::regex_match(
+          bark, std::regex(R"(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)"))) {
+    throw std::runtime_error(
+        "Invalid bark_server_url: expected an HTTP(S) origin");
+  }
+  return {settings.at("host"),
+          settings.at("http_port"),
+          settings.at("db_path"),
+          settings.at("log_level"),
+          settings.at("log_file"),
+          settings.at("default_password"),
+          bark};
 }

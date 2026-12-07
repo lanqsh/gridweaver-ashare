@@ -5,8 +5,11 @@
 #include "logger.h"
 #include "service.h"
 
-BackgroundWorkers::BackgroundWorkers(Service& service, const std::string& bark_server)
-    : service_(service), bark_server_(bark_server), polling_([this] { Poll(); }) {
+BackgroundWorkers::BackgroundWorkers(Service& service,
+                                     const std::string& bark_server)
+    : service_(service),
+      bark_server_(bark_server),
+      polling_([this] { Poll(); }) {
   try {
     sending_ = std::thread([this] { Send(); });
   } catch (...) {
@@ -43,9 +46,10 @@ void BackgroundWorkers::Poll() {
 void BackgroundWorkers::Send() {
   while (running_) {
     try {
-      if (service_.Deliver([this](std::string url, std::string title, std::string body) {
-            market::PushNotification(url, title, body, bark_server_);
-          })) {
+      if (service_.Deliver(
+              [this](std::string url, std::string title, std::string body) {
+                market::PushNotification(url, title, body, bark_server_);
+              })) {
         continue;
       }
     } catch (const std::exception& e) {

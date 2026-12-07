@@ -29,11 +29,13 @@ static std::string TradeDay(const std::string& time) {
         std::stoi(time.substr(8, 2)) + (std::stoi(time.substr(11, 2)) >= 16);
     date.tm_hour = 12;
     date.tm_isdst = -1;
-    if (std::mktime(&date) == -1)
+    if (std::mktime(&date) == -1) {
       throw std::invalid_argument("Invalid fill time.");
+    }
     char day[9];
-    if (!std::strftime(day, sizeof(day), "%Y%m%d", &date))
+    if (!std::strftime(day, sizeof(day), "%Y%m%d", &date)) {
       throw std::invalid_argument("Invalid fill date.");
+    }
     return day;
   }
   return time.substr(0, 8);
@@ -62,7 +64,9 @@ static void RebuildOrders(Json& strategy) {
     if (trade.at("status") == "confirmed") {
       confirmed += change;
     }
-    if (change > 0 && TradeDay(trade.at("time")) >= day) locked += change;
+    if (change > 0 && TradeDay(trade.at("time")) >= day) {
+      locked += change;
+    }
   }
   strategy["confirmed"] = confirmed;
   strategy["estimated"] = estimated;
@@ -70,7 +74,9 @@ static void RebuildOrders(Json& strategy) {
   auto available = std::max<std::int64_t>(0, estimated - locked);
   strategy["sellable"] = available;
   auto& orders = strategy["orders"] = Json::array();
-  if (strategy.at("last_price").is_null()) return;
+  if (strategy.at("last_price").is_null()) {
+    return;
+  }
   int price = strategy.at("last_price");
   std::int64_t below = (price - 1) / step * step;
   std::int64_t above = static_cast<std::int64_t>(price / step) * step + step;
@@ -93,7 +99,9 @@ static void RebuildOrders(Json& strategy) {
 }
 
 void UpgradeStrategy(Json& strategy) {
-  if (strategy.at("config").erase("anchor")) RebuildOrders(strategy);
+  if (strategy.at("config").erase("anchor")) {
+    RebuildOrders(strategy);
+  }
 }
 
 static Json ValidateConfig(Json config) {
@@ -125,20 +133,27 @@ static Json ValidateConfig(Json config) {
 
 void UpdateConfig(Json& strategy, Json config) {
   config = ValidateConfig(std::move(config));
-  if (config.at("symbol") != strategy.at("config").at("symbol"))
+  if (config.at("symbol") != strategy.at("config").at("symbol")) {
     throw std::invalid_argument("The stock symbol cannot be changed.");
-  if (config == strategy.at("config")) return;
-  if (config.at("step") != strategy.at("config").at("step"))
+  }
+  if (config == strategy.at("config")) {
+    return;
+  }
+  if (config.at("step") != strategy.at("config").at("step")) {
     strategy["blocked"] = Json::array();
+  }
   strategy["config"] = std::move(config);
   RebuildOrders(strategy);
   strategy["version"] = strategy.at("version").get<std::int64_t>() + 1;
 }
 
 Json CreateStrategy(Json config) {
-  Json strategy = {{"config", ValidateConfig(std::move(config))}, {"last_price", nullptr},
-                   {"last_time", ""},         {"version", 1},
-                   {"trades", Json::array()}, {"history", Json::array()},
+  Json strategy = {{"config", ValidateConfig(std::move(config))},
+                   {"last_price", nullptr},
+                   {"last_time", ""},
+                   {"version", 1},
+                   {"trades", Json::array()},
+                   {"history", Json::array()},
                    {"blocked", Json::array()}};
   RebuildOrders(strategy);
   return strategy;
@@ -147,6 +162,19 @@ Json CreateStrategy(Json config) {
 static bool IsTouched(const Json& order, int price) {
   return order.at("side") == "buy" ? price <= order.at("price").get<int>()
                                    : price >= order.at("price").get<int>();
+}
+
+static void RearmNearbyAlert(Json& strategy, const Json& trade) {
+  if (!strategy.contains("nearby_alerts") ||
+      trade.value("kind", "") == "market") {
+    return;
+  }
+  auto level = trade.at("level").get<std::int64_t>();
+  auto buy = trade.at("side") == "buy";
+  auto price =
+      buy ? level + strategy.at("config").at("step").get<int>() : level;
+  strategy.at("nearby_alerts")
+      .erase(std::string(buy ? "sell" : "buy") + std::to_string(price));
 }
 
 static void BlockLevel(Json& strategy, const Json& trade) {
@@ -198,6 +226,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
     order["time"] = time;
     order["status"] = "simulated";
     order["version"] = version;
+    RearmNearbyAlert(strategy, order);
     strategy.at("trades").push_back(std::move(order));
   }
 
@@ -240,7 +269,8 @@ void CorrectTrade(Json& strategy, const Json& input) {
   int quantity = ReadInteger(input, "quantity");
   int step = strategy.at("config").at("step");
   auto validLevel = [&](int value) {
-    return value % step == 0 && value >= strategy.at("config").at("lower").get<int>() &&
+    return value % step == 0 &&
+           value >= strategy.at("config").at("lower").get<int>() &&
            value <= strategy.at("config").at("upper").get<int>() - step;
   };
 
@@ -257,20 +287,29 @@ void CorrectTrade(Json& strategy, const Json& input) {
     throw std::invalid_argument("Select the trade to mark as missed.");
   }
 
-  if (!validLevel(level) && (it == trades.end() || it->at("level") != level))
+  if (!validLevel(level) && (it == trades.end() || it->at("level") != level)) {
     throw std::invalid_argument("Select a valid buy level.");
+  }
 
   auto version = strategy.at("version").get<std::int64_t>();
   Json updated = {{"side", side},   {"status", status},
                   {"level", level}, {"quantity", quantity},
                   {"price", price}, {"version", version}};
+  bool rearm = status == "confirmed";
   if (it == trades.end()) {
     updated["id"] = std::to_string(trades.size() + 1);
     updated["time"] = input.at("time");
     trades.push_back(updated);
   } else {
     auto prior = *it;
-    if (prior.contains("kind")) updated["kind"] = prior.at("kind");
+    if ((prior.at("status") == "simulated" ||
+         prior.at("status") == "confirmed") &&
+        prior.at("side") == side && prior.at("level") == level) {
+      rearm = false;
+    }
+    if (prior.contains("kind")) {
+      updated["kind"] = prior.at("kind");
+    }
     updated["id"] = prior.at("id");
     updated["time"] = input.value("time", prior.at("time").get<std::string>());
     if (status != prior.at("status") || price != prior.at("price").get<int>() ||
@@ -280,13 +319,18 @@ void CorrectTrade(Json& strategy, const Json& input) {
       strategy.at("history").push_back(prior);
       if (status == "missed" || quantity != prior.at("quantity").get<int>() ||
           level != prior.at("level").get<int>() || side != prior.at("side")) {
-        if (prior.value("kind", "") != "market" && validLevel(prior.at("level")))
+        if (prior.value("kind", "") != "market" &&
+            validLevel(prior.at("level"))) {
           BlockLevel(strategy, prior);
+        }
       }
     }
     *it = updated;
   }
 
+  if (rearm) {
+    RearmNearbyAlert(strategy, updated);
+  }
   strategy["version"] = version + 1;
   RebuildOrders(strategy);
 }

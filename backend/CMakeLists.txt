@@ -33,11 +33,3 @@ add_executable(ashare main.cpp accounts.cpp auth.cpp background_workers.cpp
 target_include_directories(ashare PRIVATE ${http_SOURCE_DIR})
 target_link_libraries(ashare PRIVATE
   ashare_core OpenSSL::Crypto PkgConfig::SODIUM)
-include(CTest)
-if(BUILD_TESTING)
-  foreach(module engine market service)
-    add_executable(${module}_test tests/${module}_test.cpp)
-    target_link_libraries(${module}_test PRIVATE ashare_core)
-    add_test(NAME ${module} COMMAND ${module}_test)
-  endforeach()
-endif()

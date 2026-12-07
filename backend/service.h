@@ -31,6 +31,9 @@ class Service {
       const std::function<void(std::string, std::string, std::string)>& send);
 
  private:
+  bool QueueNotification(std::int64_t uid, const Json& state,
+                         const std::string& reason, const std::string& body);
+  void NotifyNearby(std::int64_t uid, Json& state, int price);
   market::VolumeMonitor volume_monitor_;
   Database database_;
   std::mutex mutex_;

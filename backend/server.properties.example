@@ -5,7 +5,7 @@ db_path=ashare.db
 
 bark_server_url=
 
-log_level=debug
-log_file=gridweaver-ashare.log
+log_level=notice
+log_file=default.log
 
 default_password=

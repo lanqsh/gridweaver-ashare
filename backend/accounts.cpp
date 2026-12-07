@@ -1,7 +1,7 @@
 #include "accounts.h"
 
-#include "market.h"
 #include "auth.h"
+#include "market.h"
 #include "request_error.h"
 
 Accounts::Accounts(Database& database, const std::string& bark_server)
@@ -18,14 +18,12 @@ Accounts::Json Accounts::CurrentUser(const std::string& token, bool admin) {
   if (admin && !row.Number(2)) {
     throw HttpError(403, "Administrator access required.");
   }
-  auto url = row.Text(3);
-  if (!url.empty() && url.find('/') == std::string::npos) {
-    url = bark_server_.empty() ? "" : bark_server_ + "/" + url + "/";
-  }
+  auto key = market::BarkDeviceKey(row.Text(3), bark_server_);
   return {{"id", row.Number(0)},
           {"username", row.Text(1)},
           {"admin", bool(row.Number(2))},
-          {"bark_enabled", !url.empty()}, {"bark_url", url}};
+          {"bark_enabled", !key.empty()},
+          {"bark_key", key}};
 }
 
 void Accounts::AddUser(const std::string& name, const std::string& password,
@@ -81,10 +79,11 @@ void Accounts::Logout(const std::string& token) {
 
 void Accounts::SetBark(int uid, const std::string& key) {
   if (!key.empty() && bark_server_.empty()) {
-    throw HttpError(400, "Configure bark_server_url before enabling notifications.");
+    throw HttpError(400,
+                    "Configure bark_server_url before enabling notifications.");
   }
-  if (!key.empty() && market::BarkDeviceKey(key, bark_server_).empty()) {
-    throw HttpError(400, "Enter a full device URL for the configured Bark server.");
+  if (!key.empty() && market::BarkDeviceKey(key, bark_server_) != key) {
+    throw HttpError(400, "Enter the Bark device key without the server URL.");
   }
   Transaction tx(db);
   Query(db, "UPDATE users SET bark=? WHERE id=?")
@@ -95,6 +94,20 @@ void Accounts::SetBark(int uid, const std::string& key) {
     Query(db, "DELETE FROM outbox WHERE uid=?").Bind(1, uid).Next();
   }
   tx.Commit();
+}
+
+void Accounts::ConfirmBark(const std::string& key) const {
+  if (key.empty()) {
+    return;
+  }
+  try {
+    market::PushNotification(key, "GridWeaver",
+                             "Bark notifications are enabled.", bark_server_);
+  } catch (const std::runtime_error& e) {
+    std::string message =
+        std::string("Settings saved. Bark confirmation failed: ") + e.what();
+    throw HttpError(502, message.c_str());
+  }
 }
 
 Accounts::Json Accounts::List() {

@@ -34,14 +34,17 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
   Transaction tx(db);
   Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
   row.Bind(1, sid).Bind(2, uid);
-  if (!row.Next()) throw HttpError(404, "Strategy not found.");
+  if (!row.Next()) {
+    throw HttpError(404, "Strategy not found.");
+  }
   auto id = row.Number(0);
   auto strategy = Json::parse(row.Text(1));
   auto before = strategy;
   ash::UpdateConfig(strategy, input);
   service.Save(id, strategy);
-  if (before.at("orders") != strategy.at("orders"))
+  if (before.at("orders") != strategy.at("orders")) {
     service.Notify(uid, before, strategy, "Grid parameters updated");
+  }
   tx.Commit();
   strategy["id"] = id;
   return strategy;

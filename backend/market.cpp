@@ -290,19 +290,33 @@ Quote FetchQuote(std::string symbol, std::string now) {
   return ParseObservation(raw, symbol, received);
 }
 
-std::string BarkDeviceKey(const std::string& url, const std::string& origin) {
-  if (origin.empty() || url.rfind(origin + "/", 0) != 0) return {};
-  auto key = url.substr(origin.size() + 1);
-  if (!key.empty() && key.back() == '/') key.pop_back();
-  if (key.size() > 128 || key.find_first_not_of(
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) return {};
+std::string BarkDeviceKey(const std::string& destination,
+                          const std::string& origin) {
+  if (origin.empty()) {
+    return {};
+  }
+  auto key = destination;
+  if (key.find('/') != std::string::npos) {
+    if (key.rfind(origin + "/", 0) != 0) {
+      return {};
+    }
+    key.erase(0, origin.size() + 1);
+    if (!key.empty() && key.back() == '/') {
+      key.pop_back();
+    }
+  }
+  if (key.size() > 128 ||
+      key.find_first_not_of(
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") !=
+          std::string::npos) {
+    return {};
+  }
   return key;
 }
 
-void PushNotification(std::string destination, std::string title, std::string body,
-                      const std::string& origin) {
-  bool legacy = destination.find('/') == std::string::npos;
-  auto key = BarkDeviceKey(legacy ? origin + "/" + destination : destination, origin);
+void PushNotification(std::string destination, std::string title,
+                      std::string body, const std::string& origin) {
+  auto key = BarkDeviceKey(destination, origin);
   if (key.empty()) {
     throw std::runtime_error("Invalid Bark destination");
   }
@@ -314,8 +328,7 @@ void PushNotification(std::string destination, std::string title, std::string bo
   } catch (const nlohmann::json::exception&) {
     throw std::runtime_error("invalid notification encoding");
   }
-  detail::ValidateReply(
-      detail::RequestBody(origin + "/push", &payload));
+  detail::ValidateReply(detail::RequestBody(origin + "/push", &payload));
 }
 
 }  // namespace market

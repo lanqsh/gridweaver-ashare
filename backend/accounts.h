@@ -23,6 +23,8 @@ class Accounts {
 
   void SetBark(int uid, const std::string& key);
 
+  void ConfirmBark(const std::string& key) const;
+
   Json List();
 
   void ChangePassword(const std::string& id, const std::string& password);
