@@ -1,6 +1,8 @@
 #ifndef GRIDWEAVER_ASHARE_BACKEND_MARKET_H_
 #define GRIDWEAVER_ASHARE_BACKEND_MARKET_H_
 
+#define GRIDWEAVER_ASHARE_MARKET_TEST
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -8,6 +10,12 @@
 #include <string_view>
 
 namespace market {
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+inline constexpr bool kMarketTest = true;
+#else
+inline constexpr bool kMarketTest = false;
+#endif
+
 namespace detail {
 using View = std::string_view;
 

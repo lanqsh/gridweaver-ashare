@@ -6,9 +6,11 @@
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
@@ -56,8 +58,10 @@ static int SessionSeconds(View text) {
   int minute_of_hour = Number(text.substr(10, 2));
   int second = Number(text.substr(12, 2));
   int minute = hour * 60 + minute_of_hour;
-  if (weekday == 0 || weekday == 6 || minute_of_hour > 59 || second > 59 ||
-      !((minute >= 570 && minute <= 690) || (minute >= 780 && minute <= 900))) {
+  if (hour > 23 || minute_of_hour > 59 || second > 59 ||
+      (!kMarketTest && (weekday == 0 || weekday == 6 ||
+                        !((minute >= 570 && minute <= 690) ||
+                          (minute >= 780 && minute <= 900))))) {
     return -1;
   }
   return minute * 60 + second;
@@ -88,6 +92,36 @@ static int ParseCents(View text) {
   }
   return yuan * 100 + fen;
 }
+
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+static int TestPrice(View symbol, View now, int price) {
+  std::tm date{};
+  date.tm_year = Number(now.substr(0, 4)) - 1900;
+  date.tm_mon = Number(now.substr(4, 2)) - 1;
+  date.tm_mday = Number(now.substr(6, 2));
+  date.tm_hour = Number(now.substr(8, 2));
+  date.tm_min = Number(now.substr(10, 2));
+  const auto minute = timegm(&date) / 60;
+
+  struct Baseline {
+    std::time_t minute;
+    int price;
+  };
+  static std::mutex mutex;
+  static std::map<std::string, Baseline> baselines;
+  std::lock_guard lock(mutex);
+  const auto entry = baselines.try_emplace(std::string(symbol),
+                                           Baseline{minute, price});
+  const auto& base = entry.first->second;
+  const int phase = ((minute - base.minute) % 40 + 40) % 40;
+  const int percent = 10 - std::abs((phase + 10) % 40 - 20);
+  const auto cents = (std::int64_t{base.price} * (100 + percent) + 50) / 100;
+  if (cents > std::numeric_limits<int>::max()) {
+    throw std::runtime_error("test quote price out of range");
+  }
+  return static_cast<int>(cents);
+}
+#endif
 
 static size_t ReceiveBody(char* data, size_t size, size_t count,
                           void* target) noexcept {
@@ -175,7 +209,7 @@ std::string ShanghaiTimestamp() {
 }
 
 bool IsTradingMinute(std::string stamp) {
-  return detail::SessionSeconds(stamp) >= 0;
+  return kMarketTest || detail::SessionSeconds(stamp) >= 0;
 }
 
 bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes,
@@ -259,13 +293,18 @@ Quote ParseObservation(std::string_view raw, std::string_view symbol,
   if (current < 0 || quoted < 0 || fields[30] > now) {
     throw std::runtime_error("stale or invalid quote time");
   }
-  if (now.substr(0, 8) != fields[30].substr(0, 8) || current - quoted > 60) {
+  if (!kMarketTest && (now.substr(0, 8) != fields[30].substr(0, 8) ||
+                       current - quoted > 60)) {
     return {0, volume, "stale or invalid quote time"};
   }
-  if (volume == 0 || !fields[40].empty()) {
+  if (!kMarketTest && (volume == 0 || !fields[40].empty())) {
     return {0, volume, "inactive or suspended quote"};
   }
-  return {detail::ParseCents(fields[3]), volume, {}};
+  int price = detail::ParseCents(fields[3]);
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+  price = detail::TestPrice(symbol, now, price);
+#endif
+  return {price, volume, {}};
 }
 
 int ParseQuote(std::string_view raw, std::string_view symbol,

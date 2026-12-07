@@ -108,7 +108,8 @@ bool Service::QueueNotification(std::int64_t uid, const Json& state,
 }
 
 void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
-  auto seen = state.value("nearby_alerts", Json::object());
+  auto seen = market::kMarketTest ? Json::object()
+                                  : state.value("nearby_alerts", Json::object());
   std::string body;
   for (const auto& order : state.at("orders")) {
     int target = order.at("price");
@@ -122,7 +123,8 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
   }
   if (!body.empty() && QueueNotification(uid, state, "Orders within 1%",
                                          "Current price: " + FormatYuan(price) +
-                                             " CNY\n" + body)) {
+                                             " CNY\n" + body) &&
+      !market::kMarketTest) {
     state["nearby_alerts"] = std::move(seen);
   }
 }
@@ -135,7 +137,8 @@ void Service::Tick(
   std::map<std::string, std::vector<std::int64_t>> groups;
   {
     std::lock_guard lock(mutex_);
-    if (Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
+    if (!market::kMarketTest &&
+        Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
             .Bind(1, day)
             .Next()) {
       return;
@@ -181,7 +184,8 @@ void Service::Tick(
     }
   }
 
-  if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
+  if (!market::kMarketTest &&
+      volume_monitor_.IsClosed(now, volumes, groups.size())) {
     std::lock_guard lock(mutex_);
     Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
         .Bind(1, day)
