@@ -108,8 +108,11 @@ bool Service::QueueNotification(std::int64_t uid, const Json& state,
 }
 
 void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
-  auto seen = market::kMarketTest ? Json::object()
-                                  : state.value("nearby_alerts", Json::object());
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+  auto seen = Json::object();
+#else
+  auto seen = state.value("nearby_alerts", Json::object());
+#endif
   std::string body;
   for (const auto& order : state.at("orders")) {
     int target = order.at("price");
@@ -121,12 +124,14 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
       seen[key] = true;
     }
   }
-  if (!body.empty() && QueueNotification(uid, state, "Orders within 1%",
+  if (body.empty() || !QueueNotification(uid, state, "Orders within 1%",
                                          "Current price: " + FormatYuan(price) +
-                                             " CNY\n" + body) &&
-      !market::kMarketTest) {
-    state["nearby_alerts"] = std::move(seen);
+                                             " CNY\n" + body)) {
+    return;
   }
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+  state["nearby_alerts"] = std::move(seen);
+#endif
 }
 
 void Service::Tick(
@@ -137,12 +142,13 @@ void Service::Tick(
   std::map<std::string, std::vector<std::int64_t>> groups;
   {
     std::lock_guard lock(mutex_);
-    if (!market::kMarketTest &&
-        Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+    if (Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
             .Bind(1, day)
             .Next()) {
       return;
     }
+#endif
     Query rows(database_, "SELECT id,doc FROM strategies WHERE minute<>?");
     rows.Bind(1, minute);
     while (rows.Next()) {
@@ -184,8 +190,8 @@ void Service::Tick(
     }
   }
 
-  if (!market::kMarketTest &&
-      volume_monitor_.IsClosed(now, volumes, groups.size())) {
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+  if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
     std::lock_guard lock(mutex_);
     Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
         .Bind(1, day)
@@ -194,6 +200,7 @@ void Service::Tick(
         << "Market closed: unchanged volume across all monitored stocks";
     return;
   }
+#endif
   for (const auto& [symbol, price] : prices) {
     for (auto id : groups.at(symbol)) {
       std::lock_guard lock(mutex_);

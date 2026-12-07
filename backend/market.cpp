@@ -48,22 +48,24 @@ static int SessionSeconds(View text) {
     return -1;
   }
 
+  int hour = Number(text.substr(8, 2));
+  int minute_of_hour = Number(text.substr(10, 2));
+  int second = Number(text.substr(12, 2));
+  int minute = hour * 60 + minute_of_hour;
+  if (hour > 23 || minute_of_hour > 59 || second > 59) {
+    return -1;
+  }
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   constexpr int kWeekdayOffsets[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
   year -= month < 3;
   int weekday = (year + year / 4 - year / 100 + year / 400 +
                  kWeekdayOffsets[month - 1] + day) %
                 7;
-
-  int hour = Number(text.substr(8, 2));
-  int minute_of_hour = Number(text.substr(10, 2));
-  int second = Number(text.substr(12, 2));
-  int minute = hour * 60 + minute_of_hour;
-  if (hour > 23 || minute_of_hour > 59 || second > 59 ||
-      (!kMarketTest && (weekday == 0 || weekday == 6 ||
-                        !((minute >= 570 && minute <= 690) ||
-                          (minute >= 780 && minute <= 900))))) {
+  if (weekday == 0 || weekday == 6 ||
+      !((minute >= 570 && minute <= 690) || (minute >= 780 && minute <= 900))) {
     return -1;
   }
+#endif
   return minute * 60 + second;
 }
 
@@ -209,7 +211,11 @@ std::string ShanghaiTimestamp() {
 }
 
 bool IsTradingMinute(std::string stamp) {
-  return kMarketTest || detail::SessionSeconds(stamp) >= 0;
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+  return true;
+#else
+  return detail::SessionSeconds(stamp) >= 0;
+#endif
 }
 
 bool VolumeMonitor::IsClosed(const std::string& now, const Volumes& volumes,
@@ -293,13 +299,14 @@ Quote ParseObservation(std::string_view raw, std::string_view symbol,
   if (current < 0 || quoted < 0 || fields[30] > now) {
     throw std::runtime_error("stale or invalid quote time");
   }
-  if (!kMarketTest && (now.substr(0, 8) != fields[30].substr(0, 8) ||
-                       current - quoted > 60)) {
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+  if (now.substr(0, 8) != fields[30].substr(0, 8) || current - quoted > 60) {
     return {0, volume, "stale or invalid quote time"};
   }
-  if (!kMarketTest && (volume == 0 || !fields[40].empty())) {
+  if (volume == 0 || !fields[40].empty()) {
     return {0, volume, "inactive or suspended quote"};
   }
+#endif
   int price = detail::ParseCents(fields[3]);
 #ifdef GRIDWEAVER_ASHARE_MARKET_TEST
   price = detail::TestPrice(symbol, now, price);

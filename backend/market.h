@@ -10,12 +10,6 @@
 #include <string_view>
 
 namespace market {
-#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
-inline constexpr bool kMarketTest = true;
-#else
-inline constexpr bool kMarketTest = false;
-#endif
-
 namespace detail {
 using View = std::string_view;
 
