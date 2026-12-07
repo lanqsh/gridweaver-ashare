@@ -9,7 +9,7 @@ int main() {
   try {
     const auto settings = Settings::Load();
     Logger::GetInstance().Init(settings.log_file, settings.log_level);
-    Logger::GetInstance().SetConsoleOutput(true);
+    Logger::GetInstance().SetConsoleOutput(false);
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
       throw std::runtime_error("curl init failed");
     }
