@@ -171,6 +171,8 @@ void Service::Tick(
       volumes.emplace(symbol, quote.volume);
       if (quote.rejection.empty()) {
         prices.emplace(symbol, quote.price);
+        LOG_TRACE() << "Quote accepted symbol=" << symbol << " minute=" << minute
+                    << " price_cents=" << quote.price << " volume=" << quote.volume;
       } else {
         LOG_WARNING() << symbol << " quote: " << quote.rejection;
       }
@@ -184,7 +186,7 @@ void Service::Tick(
     Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
         .Bind(1, day)
         .Next();
-    LOG_DEBUG()
+    LOG_NOTICE()
         << "Market closed: unchanged volume across all monitored stocks";
     return;
   }
@@ -225,6 +227,9 @@ void Service::Tick(
           .Bind(4, id)
           .Next();
       tx.Commit();
+      if (filled) {
+        LOG_NOTICE() << "Simulated fill strategy=" << id << " minute=" << minute;
+      }
     }
   }
 }
@@ -258,17 +263,24 @@ bool Service::Deliver(
       send(key, title, body);
     }
   } catch (const std::exception&) {
-    LOG_WARNING() << "Bark delivery " << id << " failed; queued for retry";
+    const auto delay = 5LL << std::min<std::int64_t>(attempts, 9);
     std::lock_guard lock(mutex_);
     Query(database_,
           "UPDATE outbox SET attempts=attempts+1,due=unixepoch()+? WHERE id=?")
-        .Bind(1, 5LL << std::min<std::int64_t>(attempts, 9))
+        .Bind(1, delay)
         .Bind(2, id)
         .Next();
+    LOG_WARNING() << "Bark delivery failed id=" << id << " attempt=" << attempts + 1
+                  << " retry_seconds=" << delay;
     return true;
   }
 
   std::lock_guard lock(mutex_);
   Query(database_, "DELETE FROM outbox WHERE id=?").Bind(1, id).Next();
+  if (!key.empty()) {
+    LOG_INFO() << "Bark notification delivered id=" << id;
+  } else {
+    LOG_DEBUG() << "Bark notification skipped (no key) id=" << id;
+  }
   return true;
 }

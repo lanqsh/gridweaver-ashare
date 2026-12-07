@@ -25,6 +25,14 @@ EncryptedApi::EncryptedApi(std::mutex& mutex) : mutex_(mutex) {}
 
 void EncryptedApi::Configure(httplib::Server& http) {
   http.set_payload_max_length(131072);
+  http.set_logger([](const Request& request, const Response& response) {
+    const auto level = response.status >= 500 ? LogLevel::kError
+                       : response.status >= 400 ? LogLevel::kWarning
+                                                : LogLevel::kDebug;
+    LOG("http", level) << request.method << ' '
+                       << (request.matches.empty() ? "<unmatched>" : request.path)
+                       << " status=" << response.status;
+  });
   http.set_pre_routing_handler([](const Request& request, Response& response) {
     if (request.path.rfind("/api/", 0) == 0) {
       response.set_header("Cache-Control", "no-store");

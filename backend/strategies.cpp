@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "logger.h"
 #include "request_error.h"
 
 Strategies::Strategies(Service& service)
@@ -27,6 +28,7 @@ Json Strategies::Create(int uid, const Json& input) {
       .Bind(2, strategy.dump())
       .Next();
   strategy["id"] = sqlite3_last_insert_rowid(db.handle());
+  LOG_NOTICE() << "Strategy created id=" << strategy.at("id") << " uid=" << uid;
   return strategy;
 }
 
@@ -46,6 +48,7 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
     service.Notify(uid, before, strategy, "Grid parameters updated");
   }
   tx.Commit();
+  LOG_NOTICE() << "Strategy configuration updated id=" << id << " uid=" << uid;
   strategy["id"] = id;
   return strategy;
 }
@@ -68,7 +71,8 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   Query previous_request(
       db, "SELECT payload FROM requests WHERE sid=? AND nonce=?");
   previous_request.Bind(1, id).Bind(2, nonce);
-  if (previous_request.Next()) {
+  const bool replay = previous_request.Next();
+  if (replay) {
     if (previous_request.Text(0) != input.dump()) {
       throw HttpError(409, "Request ID already used for a different trade.");
     }
@@ -101,6 +105,11 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
     }
   }
   tx.Commit();
+  if (replay) {
+    LOG_DEBUG() << "Trade request replayed strategy=" << id << " uid=" << uid;
+  } else {
+    LOG_NOTICE() << "Trade record updated strategy=" << id << " uid=" << uid;
+  }
   strategy["id"] = id;
   return strategy;
 }

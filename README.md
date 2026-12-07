@@ -26,6 +26,8 @@ The API listens on `127.0.0.1:8090` by default. When Nginx runs on another machi
 
 During debugging, the backend logs to the terminal and to `gridweaver-ashare.log` in its working directory. Set `log_level` (default `debug`) and `log_file` in `server.properties` to change verbosity and the file path. When the log exceeds 100 MiB, the logger rotates it and keeps the previous file with a `.0` suffix.
 
+`log_level` sets the minimum severity. Use `trace` for individual accepted quotes, `debug` for HTTP requests and poll cycles, or `info` (the example configuration) for notification deliveries and higher-severity events. `notice` records listener lifecycle, strategy changes and fills. `warning` covers rejected requests, quote failures and delivery retries. `error` covers server and worker failures, and `fatal` covers failures that terminate the process. Restart the backend after changing the configuration.
+
 ## Frontend
 
 ### Install dependencies and build
