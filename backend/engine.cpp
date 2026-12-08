@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <ctime>
 #include <limits>
+#include <map>
 #include <regex>
 #include <stdexcept>
 #include <utility>
@@ -210,6 +211,20 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
                                }),
                 blocked.end());
 
+  std::map<int, std::int64_t> level_positions;
+  for (const auto& trade : strategy.at("trades")) {
+    if (trade.at("status") != "confirmed") {
+      continue;
+    }
+    int level = trade.at("level");
+    int quantity = trade.at("quantity");
+    if (trade.at("side") == "buy") {
+      level_positions[level] += quantity;
+    } else {
+      level_positions[level] -= quantity;
+    }
+  }
+
   auto version = strategy.at("version").get<std::int64_t>();
   for (auto order : strategy.at("orders")) {
     if (legacy || strategy.at("last_time") == "" || !IsTouched(order, cents)) {
@@ -222,6 +237,14 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
                     })) {
       continue;
     }
+
+    if (order.at("side") == "sell") {
+      int level = order.at("level");
+      if (level_positions[level] <= 0) {
+        continue;
+      }
+    }
+
     order["id"] = std::to_string(strategy.at("trades").size() + 1);
     order["time"] = time;
     order["status"] = "simulated";
