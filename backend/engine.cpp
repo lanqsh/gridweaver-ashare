@@ -72,9 +72,11 @@ static void RebuildOrders(Json& strategy) {
     } else if (trade.at("status") == "simulated") {
       simulated_count++;
     }
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
     if (change > 0 && TradeDay(trade.at("time")) >= day) {
       locked += change;
     }
+#endif
   }
   strategy["confirmed"] = confirmed;
   strategy["estimated"] = estimated;
