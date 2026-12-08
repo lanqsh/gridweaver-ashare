@@ -17,7 +17,21 @@ DELETE FROM market_closures;
 DELETE FROM quotes;
 DELETE FROM requests;
 DELETE FROM sessions;
-UPDATE strategies SET minute='', day='', doc=json_remove(doc, '$.nearby_alerts');
+UPDATE strategies SET
+  minute='',
+  day='',
+  doc=json_set(
+    json_remove(doc, '$.nearby_alerts'),
+    '$.trades', json('[]'),
+    '$.orders', json('[]'),
+    '$.blocked', json('[]'),
+    '$.confirmed', json_extract(doc, '$.config.initial'),
+    '$.estimated', json_extract(doc, '$.config.initial'),
+    '$.sellable', 0,
+    '$.last_price', NULL,
+    '$.last_time', '',
+    '$.version', 0
+  );
 
 COMMIT;
 EOF
