@@ -128,6 +128,9 @@ void UpgradeStrategy(Json& strategy) {
   if (strategy.at("config").erase("anchor")) {
     RebuildOrders(strategy);
   }
+  if (!strategy.contains("slots")) {
+    strategy["slots"] = Json::object();
+  }
 }
 
 static Json ValidateConfig(Json config) {
@@ -180,7 +183,8 @@ Json CreateStrategy(Json config) {
                    {"version", 1},
                    {"trades", Json::array()},
                    {"history", Json::array()},
-                   {"blocked", Json::array()}};
+                   {"blocked", Json::array()},
+                   {"slots", Json::object()}};
   RebuildOrders(strategy);
   return strategy;
 }
@@ -269,6 +273,11 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
               << " total_level_holdings=" << total_level_holdings
               << " unassigned_holdings=" << unassigned_holdings;
 
+  auto& slots = strategy["slots"];
+  if (!slots.is_object()) {
+    slots = Json::object();
+  }
+
   auto version = strategy.at("version").get<std::int64_t>();
   int simulated_fills = 0;
   int skipped_not_touched = 0;
@@ -293,18 +302,23 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
 
       if (order.at("side") == "sell") {
         int level = order.at("level");
-        std::int64_t level_qty = level_positions[level];
-        if (level_qty <= 0 && unassigned_holdings <= 0) {
+        std::string level_key = std::to_string(level);
+        std::string slot_status = slots.value(level_key, "idle");
+
+        if (slot_status != "filled") {
           skipped_no_position++;
-          LOG_DEBUG() << "ApplyQuote sell order skipped: no position at level=" << level
-                      << " price=" << order.at("price") << " unassigned=" << unassigned_holdings;
+          LOG_DEBUG() << "ApplyQuote sell order skipped: slot not filled at level=" << level
+                      << " price=" << order.at("price") << " slot_status=" << slot_status;
           continue;
         }
-        if (level_qty > 0) {
-          level_positions[level] -= order.at("quantity").get<int>();
-        } else {
-          unassigned_holdings -= order.at("quantity").get<int>();
-        }
+
+        slots[level_key] = "idle";
+        LOG_INFO() << "ApplyQuote slot reset to idle level=" << level << " after TP fill";
+      } else if (order.at("side") == "buy") {
+        int level = order.at("level");
+        std::string level_key = std::to_string(level);
+        slots[level_key] = "filled";
+        LOG_INFO() << "ApplyQuote slot set to filled level=" << level << " after entry fill";
       }
     }
 
