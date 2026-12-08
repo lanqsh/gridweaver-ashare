@@ -292,7 +292,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
     order["status"] = "simulated";
     order["version"] = version;
     RearmNearbyAlert(strategy, order);
-    LOG_INFO() << "Simulated fill created side=" << order.at("side").get<std::string>()
+    LOG_INFO() << "[GRID_FILL] Simulated fill side=" << order.at("side").get<std::string>()
                << " price_cents=" << order.at("price").get<int>()
                << " quantity=" << order.at("quantity").get<int>()
                << " level=" << order.at("level").get<int>() << " time=" << time;
@@ -377,7 +377,7 @@ void CorrectTrade(Json& strategy, const Json& input) {
     updated["id"] = std::to_string(trades.size() + 1);
     updated["time"] = input.at("time");
     trades.push_back(updated);
-    LOG_NOTICE() << "Trade created side=" << side << " status=" << status
+    LOG_NOTICE() << "[GRID_FILL] Trade created side=" << side << " status=" << status
                  << " price_cents=" << price << " quantity=" << quantity << " level=" << level;
   } else {
     auto prior = *it;
@@ -403,7 +403,7 @@ void CorrectTrade(Json& strategy, const Json& input) {
           BlockLevel(strategy, prior);
         }
       }
-      LOG_NOTICE() << "Trade updated id=" << updated.at("id") << " side=" << side
+      LOG_NOTICE() << "[GRID_FILL] Trade updated id=" << updated.at("id") << " side=" << side
                    << " status=" << status << " price_cents=" << price
                    << " quantity=" << quantity << " level=" << level;
     }
