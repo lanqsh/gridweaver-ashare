@@ -68,6 +68,22 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
   return strategy;
 }
 
+void Strategies::Delete(int uid, const std::string& sid) {
+  LOG_INFO() << "Deleting strategy id=" << sid << " uid=" << uid;
+  Transaction tx(db);
+  Query row(db, "SELECT id FROM strategies WHERE id=? AND uid=?");
+  row.Bind(1, sid).Bind(2, uid);
+  if (!row.Next()) {
+    throw HttpError(404, "Strategy not found.");
+  }
+  auto id = row.Number(0);
+  Query(db, "DELETE FROM strategies WHERE id=?").Bind(1, id).Next();
+  Query(db, "DELETE FROM requests WHERE sid=?").Bind(1, id).Next();
+  service.RemoveStrategy(id);
+  tx.Commit();
+  LOG_NOTICE() << "Strategy deleted successfully id=" << id << " uid=" << uid;
+}
+
 Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   auto nonce = input.at("request_id").get<std::string>();
   if (nonce.empty() || nonce.size() > 128) {

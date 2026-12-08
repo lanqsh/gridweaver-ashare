@@ -181,6 +181,16 @@ function manage(path, method, data, saved) {
     await loadUsers();
   });
 }
+function deleteStrategy() {
+  if (!confirm('Delete this strategy? This action cannot be undone.')) return;
+  run(async () => {
+    const id = selected.value;
+    await api(`strategies/${id}`, 'DELETE');
+    strategies.value = strategies.value.filter((s) => s.id !== id);
+    open('list');
+    notice.value = 'Strategy deleted.';
+  });
+}
 </script>
 
 <template>
@@ -298,6 +308,7 @@ function manage(path, method, data, saved) {
         @edit-config="open('edit', selected)"
         @save="trade"
         @refresh="run(refresh)"
+        @delete="deleteStrategy"
       />
       <form
         v-else-if="page === 'settings'"

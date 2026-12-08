@@ -110,20 +110,40 @@ static int TestPrice(View symbol, View now, int price) {
   struct Baseline {
     std::time_t minute;
     int price;
+    int last_price;
   };
   static std::mutex mutex;
   static std::map<std::string, Baseline> baselines;
   std::lock_guard lock(mutex);
   const auto entry = baselines.try_emplace(std::string(symbol),
-                                           Baseline{minute, price});
-  const auto& base = entry.first->second;
-  const int phase = ((minute - base.minute) % 5 + 5) % 5;
-  const int percent = 10 - std::abs((phase + 10) % 40 - 20);
-  const auto cents = (std::int64_t{base.price} * (100 + percent) + 50) / 100;
-  if (cents > std::numeric_limits<int>::max()) {
+                                           Baseline{minute, price, price});
+  auto& base = entry.first->second;
+
+  const int elapsed = minute - base.minute;
+  const int cycle = elapsed % 10;
+  int target_percent;
+  if (cycle < 5) {
+    target_percent = cycle * 2;
+  } else {
+    target_percent = (10 - cycle) * 2;
+  }
+
+  const auto target_cents = (std::int64_t{base.price} * (100 + target_percent) + 50) / 100;
+  const int max_change = std::max(1, base.last_price / 100);
+  int new_price;
+  if (target_cents > base.last_price + max_change) {
+    new_price = base.last_price + max_change;
+  } else if (target_cents < base.last_price - max_change) {
+    new_price = base.last_price - max_change;
+  } else {
+    new_price = static_cast<int>(target_cents);
+  }
+
+  if (new_price > std::numeric_limits<int>::max()) {
     throw std::runtime_error("test quote price out of range");
   }
-  return static_cast<int>(cents);
+  base.last_price = new_price;
+  return new_price;
 }
 #endif
 

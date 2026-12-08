@@ -96,4 +96,12 @@ void RegisterStrategyRoutes(httplib::Server& http, EncryptedApi& api,
         return strategies.RecordTrade(user.at("id"), request.matches[1].str(),
                                       ReadInput(request));
       }));
+
+  http.Delete(
+      R"(/api/strategies/(\d+))",
+      api.Wrap([&accounts, &strategies](const Request& request, Response&) {
+        auto user = accounts.CurrentUser(SessionToken(request));
+        strategies.Delete(user.at("id"), request.matches[1].str());
+        return Json::object();
+      }));
 }

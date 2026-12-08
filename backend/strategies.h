@@ -10,6 +10,7 @@ class Strategies {
 
   Json Create(int uid, const Json& input);
   Json Update(int uid, const std::string& sid, const Json& input);
+  void Delete(int uid, const std::string& sid);
 
   Json RecordTrade(int uid, const std::string& sid, Json input);
 
