@@ -24,11 +24,50 @@ static std::string FormatOrder(const Json& order) {
          (qty % 100 ? " (odd lot; verify the tradable quantity)" : "");
 }
 
-Service::Service(const char* path) : database_(path) {}
+Service::Service(const char* path) : database_(path) { LoadStrategies(); }
 
 Database& Service::database() { return database_; }
 
 std::mutex& Service::mutex() { return mutex_; }
+
+void Service::LoadStrategies() {
+  std::lock_guard lock(mutex_);
+  strategy_groups_.clear();
+  Query rows(database_, "SELECT id,doc FROM strategies");
+  while (rows.Next()) {
+    auto id = rows.Number(0);
+    auto symbol = Json::parse(rows.Text(1))
+                      .at("config")
+                      .at("symbol")
+                      .get<std::string>();
+    strategy_groups_[symbol].push_back(id);
+  }
+  LOG_INFO() << "Loaded strategies: " << strategy_groups_.size() << " symbols, "
+             << std::accumulate(strategy_groups_.begin(), strategy_groups_.end(), 0,
+                                [](int sum, const auto& p) { return sum + p.second.size(); })
+             << " total strategies";
+}
+
+void Service::AddStrategy(std::int64_t id, const std::string& symbol) {
+  std::lock_guard lock(mutex_);
+  strategy_groups_[symbol].push_back(id);
+  LOG_DEBUG() << "Strategy added to cache strategy=" << id << " symbol=" << symbol;
+}
+
+void Service::RemoveStrategy(std::int64_t id) {
+  std::lock_guard lock(mutex_);
+  for (auto& [symbol, ids] : strategy_groups_) {
+    auto it = std::find(ids.begin(), ids.end(), id);
+    if (it != ids.end()) {
+      ids.erase(it);
+      LOG_DEBUG() << "Strategy removed from cache strategy=" << id << " symbol=" << symbol;
+      if (ids.empty()) {
+        strategy_groups_.erase(symbol);
+      }
+      return;
+    }
+  }
+}
 
 void Service::Save(std::int64_t id, const Json& state) {
   Query(database_, "UPDATE strategies SET doc=? WHERE id=?")
@@ -142,8 +181,9 @@ void Service::Tick(
     const std::function<market::Quote(std::string, std::string)>& fetch) {
   const auto minute = now.substr(0, 12);
   const auto day = now.substr(0, 8);
-  std::map<std::string, std::vector<std::int64_t>> groups;
   static bool first_tick = true;
+
+  std::map<std::string, std::vector<std::int64_t>> groups;
   {
     std::lock_guard lock(mutex_);
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
@@ -153,15 +193,7 @@ void Service::Tick(
       return;
     }
 #endif
-    Query rows(database_, "SELECT id,doc FROM strategies WHERE minute<>?");
-    rows.Bind(1, minute);
-    while (rows.Next()) {
-      groups[Json::parse(rows.Text(1))
-                 .at("config")
-                 .at("symbol")
-                 .get<std::string>()]
-          .push_back(rows.Number(0));
-    }
+    groups = strategy_groups_;
     Query(database_, "DELETE FROM quotes WHERE minute<?").Bind(1, day).Next();
   }
 

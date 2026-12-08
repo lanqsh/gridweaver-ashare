@@ -32,9 +32,11 @@ Json Strategies::Create(int uid, const Json& input) {
       .Bind(2, strategy.dump())
       .Next();
   strategy["id"] = sqlite3_last_insert_rowid(db.handle());
-  LOG_NOTICE() << "Strategy created successfully id=" << strategy.at("id") << " uid=" << uid
-               << " symbol=" << strategy.at("config").at("symbol")
-               << " orders=" << strategy.at("orders").size();
+  auto id = strategy.at("id").get<std::int64_t>();
+  auto symbol = strategy.at("config").at("symbol").get<std::string>();
+  service.AddStrategy(id, symbol);
+  LOG_NOTICE() << "Strategy created successfully id=" << id << " uid=" << uid
+               << " symbol=" << symbol << " orders=" << strategy.at("orders").size();
   return strategy;
 }
 
