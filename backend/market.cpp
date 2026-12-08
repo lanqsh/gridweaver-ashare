@@ -384,12 +384,12 @@ void PushNotification(std::string destination, std::string title,
   } catch (const nlohmann::json::exception&) {
     throw std::runtime_error("invalid notification encoding");
   }
-  LOG_INFO() << "Sending Bark notification title=\"" << title << "\" body_length=" << body.size();
-  LOG_DEBUG() << "Bark notification body: " << body;
+  LOG_INFO() << "[BARK] Sending notification title=\"" << title << "\" body_length=" << body.size();
+  LOG_DEBUG() << "[BARK] Notification body: " << body;
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   detail::ValidateReply(detail::RequestBody(origin + "/push", &payload));
 #else
-  LOG_INFO() << "Bark notification skipped (test mode) device_key=" << key;
+  LOG_INFO() << "[BARK] Notification skipped (test mode) device_key=" << key;
 #endif
 }
 

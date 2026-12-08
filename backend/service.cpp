@@ -90,8 +90,8 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
     body += "No open orders";
   }
 
-  LOG_INFO() << "Notification prepared uid=" << uid << " reason=\"" << reason << "\" body_length=" << body.size();
-  LOG_DEBUG() << "Notification body: " << body;
+  LOG_INFO() << "[BARK] Notification prepared uid=" << uid << " reason=\"" << reason << "\" body_length=" << body.size();
+  LOG_DEBUG() << "[BARK] Notification body: " << body;
   QueueNotification(uid, state, reason, body);
 }
 
@@ -319,10 +319,10 @@ bool Service::Deliver(
   std::lock_guard lock(mutex_);
   Query(database_, "DELETE FROM outbox WHERE id=?").Bind(1, id).Next();
   if (!key.empty()) {
-    LOG_INFO() << "Bark notification delivered id=" << id << " title=\"" << title << "\"";
-    LOG_DEBUG() << "Delivered notification body: " << body;
+    LOG_INFO() << "[BARK] Notification delivered id=" << id << " title=\"" << title << "\"";
+    LOG_DEBUG() << "[BARK] Delivered body: " << body;
   } else {
-    LOG_DEBUG() << "Bark notification skipped (no key) id=" << id;
+    LOG_DEBUG() << "[BARK] Notification skipped (no key) id=" << id;
   }
   return true;
 }
