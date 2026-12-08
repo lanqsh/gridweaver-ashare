@@ -198,8 +198,8 @@ Json CreateStrategy(Json config) {
 }
 
 static bool IsTouched(const Json& order, int price) {
-  return order.at("side") == "buy" ? price <= order.at("price").get<int>()
-                                   : price >= order.at("price").get<int>();
+  return order.at("side") == "buy" ? price < order.at("price").get<int>()
+                                   : price > order.at("price").get<int>();
 }
 
 static void RearmNearbyAlert(Json& strategy, const Json& trade) {
