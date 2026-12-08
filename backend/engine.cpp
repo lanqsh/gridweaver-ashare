@@ -292,11 +292,12 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
     order["status"] = "simulated";
     order["version"] = version;
     RearmNearbyAlert(strategy, order);
+    LOG_INFO() << "Simulated fill created side=" << order.at("side").get<std::string>()
+               << " price_cents=" << order.at("price").get<int>()
+               << " quantity=" << order.at("quantity").get<int>()
+               << " level=" << order.at("level").get<int>() << " time=" << time;
     strategy.at("trades").push_back(std::move(order));
     simulated_fills++;
-    LOG_INFO() << "Simulated fill created side=" << order.at("side")
-               << " price_cents=" << order.at("price") << " quantity=" << order.at("quantity")
-               << " level=" << order.at("level") << " time=" << time;
   }
   LOG_INFO() << "ApplyQuote fill check orders=" << strategy.at("orders").size()
              << " simulated_fills=" << simulated_fills << " skipped_not_touched=" << skipped_not_touched
