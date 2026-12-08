@@ -246,7 +246,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
 
   std::map<int, std::int64_t> level_positions;
   for (const auto& trade : strategy.at("trades")) {
-    if (trade.at("status") != "confirmed") {
+    if (trade.at("status") != "confirmed" && trade.at("status") != "simulated") {
       continue;
     }
     int level = trade.at("level");
@@ -257,7 +257,17 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
       level_positions[level] -= quantity;
     }
   }
-  LOG_DEBUG() << "ApplyQuote level_positions count=" << level_positions.size();
+
+  auto initial = strategy.at("config").at("initial").get<std::int64_t>();
+  std::int64_t total_level_holdings = 0;
+  for (const auto& [level, qty] : level_positions) {
+    total_level_holdings += qty;
+  }
+  std::int64_t unassigned_holdings = std::max<std::int64_t>(0, strategy.at("estimated").get<std::int64_t>() - total_level_holdings);
+
+  LOG_DEBUG() << "ApplyQuote level_positions count=" << level_positions.size()
+              << " total_level_holdings=" << total_level_holdings
+              << " unassigned_holdings=" << unassigned_holdings;
 
   auto version = strategy.at("version").get<std::int64_t>();
   int simulated_fills = 0;
@@ -283,11 +293,17 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
 
       if (order.at("side") == "sell") {
         int level = order.at("level");
-        if (level_positions[level] <= 0) {
+        std::int64_t level_qty = level_positions[level];
+        if (level_qty <= 0 && unassigned_holdings <= 0) {
           skipped_no_position++;
           LOG_DEBUG() << "ApplyQuote sell order skipped: no position at level=" << level
-                      << " price=" << order.at("price");
+                      << " price=" << order.at("price") << " unassigned=" << unassigned_holdings;
           continue;
+        }
+        if (level_qty > 0) {
+          level_positions[level] -= order.at("quantity").get<int>();
+        } else {
+          unassigned_holdings -= order.at("quantity").get<int>();
         }
       }
     }
