@@ -7,7 +7,7 @@ Database::Database(const char* path) {
     throw std::runtime_error("cannot open database");
   }
   sqlite3_busy_timeout(handle_, 5000);
-  Execute("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;");
+  Execute("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE;");
   Execute(R"SQL(
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS users(
