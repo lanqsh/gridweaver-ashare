@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <map>
+#include <numeric>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -163,6 +164,10 @@ void Service::Tick(
     Query(database_, "DELETE FROM quotes WHERE minute<?").Bind(1, day).Next();
   }
 
+  LOG_INFO() << "Tick started minute=" << minute << " symbols=" << groups.size()
+             << " total_strategies=" << std::accumulate(groups.begin(), groups.end(), 0,
+                                                        [](int sum, const auto& p) { return sum + p.second.size(); });
+
   market::VolumeMonitor::Volumes volumes;
   std::map<std::string, int> prices;
   for (const auto& [symbol, ids] : groups) {
@@ -173,8 +178,12 @@ void Service::Tick(
           .Bind(2, minute)
           .Next();
       if (!sqlite3_changes(database_.handle())) {
+        LOG_DEBUG() << "Quote already processed symbol=" << symbol << " minute=" << minute
+                    << " strategies=" << ids.size();
         continue;
       }
+      LOG_DEBUG() << "Processing quote symbol=" << symbol << " minute=" << minute
+                  << " strategies=" << ids.size();
     }
 
     try {
@@ -220,18 +229,21 @@ void Service::Tick(
       auto before = state;
       bool opening = row.Text(2) != day;
 
-      LOG_DEBUG() << "Strategy before quote strategy=" << id << " confirmed=" << before.at("confirmed")
+      LOG_DEBUG() << "Strategy before quote strategy=" << id << " symbol=" << symbol
+                  << " opening=" << opening << " confirmed=" << before.at("confirmed")
                   << " estimated=" << before.at("estimated") << " sellable=" << before.at("sellable")
-                  << " orders=" << before.at("orders").size() << " trades=" << before.at("trades").size();
+                  << " orders=" << before.at("orders").size() << " trades=" << before.at("trades").size()
+                  << " blocked=" << before.at("blocked").size();
 
       ash::ApplyQuote(state, price, now);
       bool filled = state.at("trades").size() > before.at("trades").size();
 
       LOG_INFO() << "Strategy after quote strategy=" << id << " symbol=" << state.at("config").at("symbol")
                  << " price_cents=" << price << " minute=" << minute << " opening=" << opening
-                 << " filled=" << filled << " confirmed=" << state.at("confirmed")
-                 << " estimated=" << state.at("estimated") << " sellable=" << state.at("sellable")
-                 << " orders=" << state.at("orders").size() << " trades=" << state.at("trades").size();
+                 << " filled=" << filled << " orders_changed=" << (before.at("orders") != state.at("orders"))
+                 << " confirmed=" << state.at("confirmed") << " estimated=" << state.at("estimated")
+                 << " sellable=" << state.at("sellable") << " orders=" << state.at("orders").size()
+                 << " trades=" << state.at("trades").size() << " blocked=" << state.at("blocked").size();
 
       if (opening || filled || before.at("orders") != state.at("orders")) {
         Notify(uid, before, state,
@@ -240,6 +252,8 @@ void Service::Tick(
                : opening         ? "Opening orders"
                                  : "Updated orders",
                opening);
+      } else {
+        LOG_DEBUG() << "Strategy no changes strategy=" << id << " no notification sent";
       }
       if (opening) {
         state.erase("nearby_alerts");

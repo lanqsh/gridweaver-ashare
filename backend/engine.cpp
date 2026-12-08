@@ -55,6 +55,8 @@ static void RebuildOrders(Json& strategy) {
   std::int64_t confirmed = config.at("initial");
   std::int64_t estimated = confirmed;
   std::int64_t locked = 0;
+  int simulated_count = 0;
+  int confirmed_count = 0;
   for (auto& trade : strategy.at("trades")) {
     trade.erase("unmatched");
     if (trade.at("status") != "simulated" &&
@@ -66,6 +68,9 @@ static void RebuildOrders(Json& strategy) {
     estimated += change;
     if (trade.at("status") == "confirmed") {
       confirmed += change;
+      confirmed_count++;
+    } else if (trade.at("status") == "simulated") {
+      simulated_count++;
     }
     if (change > 0 && TradeDay(trade.at("time")) >= day) {
       locked += change;
@@ -77,18 +82,28 @@ static void RebuildOrders(Json& strategy) {
   auto available = std::max<std::int64_t>(0, estimated - locked);
   strategy["sellable"] = available;
   auto& orders = strategy["orders"] = Json::array();
+
+  LOG_DEBUG() << "RebuildOrders initial=" << config.at("initial") << " confirmed=" << confirmed
+              << " estimated=" << estimated << " locked=" << locked << " sellable=" << available
+              << " simulated_trades=" << simulated_count << " confirmed_trades=" << confirmed_count;
+
   if (strategy.at("last_price").is_null()) {
+    LOG_DEBUG() << "RebuildOrders skipped: no last_price";
     return;
   }
   int price = strategy.at("last_price");
   std::int64_t below = (price - 1) / step * step;
   std::int64_t above = static_cast<std::int64_t>(price / step) * step + step;
+  int buy_orders = 0;
+  int sell_orders = 0;
   for (int i = 0; i < levels; ++i, below -= step, above += step) {
     if (below >= lower && below + step <= upper) {
       orders.push_back({{"side", "buy"},
                         {"price", below},
                         {"level", below},
                         {"quantity", size}});
+      buy_orders++;
+      LOG_TRACE() << "RebuildOrders buy order level=" << i << " price=" << below << " quantity=" << size;
     }
     if (above <= upper && above - step >= lower && available > 0) {
       auto quantity = std::min<std::int64_t>(available, size);
@@ -96,9 +111,14 @@ static void RebuildOrders(Json& strategy) {
                         {"price", above},
                         {"level", above - step},
                         {"quantity", quantity}});
+      sell_orders++;
       available -= quantity;
+      LOG_TRACE() << "RebuildOrders sell order level=" << i << " price=" << above << " quantity=" << quantity << " available_left=" << available;
     }
   }
+  LOG_INFO() << "RebuildOrders completed price=" << price << " step=" << step
+             << " buy_orders=" << buy_orders << " sell_orders=" << sell_orders
+             << " total_orders=" << orders.size();
 }
 
 void UpgradeStrategy(Json& strategy) {
@@ -193,6 +213,9 @@ static void BlockLevel(Json& strategy, const Json& trade) {
       IsTouched(item, strategy.at("last_price")) &&
       std::find(blocked.begin(), blocked.end(), item) == blocked.end()) {
     blocked.push_back(item);
+    LOG_INFO() << "BlockLevel added side=" << side << " level=" << level_price
+               << " price=" << limit << " current_price=" << strategy.at("last_price")
+               << " total_blocked=" << blocked.size();
   }
 }
 
@@ -207,11 +230,16 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   UpgradeStrategy(strategy);
 
   auto& blocked = strategy.at("blocked");
+  int blocked_before = blocked.size();
   blocked.erase(std::remove_if(blocked.begin(), blocked.end(),
                                [&](const Json& order) {
                                  return !IsTouched(order, cents);
                                }),
                 blocked.end());
+  if (blocked_before != blocked.size()) {
+    LOG_INFO() << "ApplyQuote unblocked levels price=" << cents
+               << " blocked_before=" << blocked_before << " blocked_after=" << blocked.size();
+  }
 
   std::map<int, std::int64_t> level_positions;
   for (const auto& trade : strategy.at("trades")) {
@@ -226,11 +254,16 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
       level_positions[level] -= quantity;
     }
   }
+  LOG_DEBUG() << "ApplyQuote level_positions count=" << level_positions.size();
 
   auto version = strategy.at("version").get<std::int64_t>();
   int simulated_fills = 0;
+  int skipped_not_touched = 0;
+  int skipped_blocked = 0;
+  int skipped_no_position = 0;
   for (auto order : strategy.at("orders")) {
     if (legacy || strategy.at("last_time") == "" || !IsTouched(order, cents)) {
+      skipped_not_touched++;
       continue;
     }
     if (std::any_of(blocked.begin(), blocked.end(),
@@ -238,12 +271,18 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
                       return blocked_order.at("side") == order.at("side") &&
                              blocked_order.at("level") == order.at("level");
                     })) {
+      skipped_blocked++;
+      LOG_DEBUG() << "ApplyQuote order blocked side=" << order.at("side")
+                  << " level=" << order.at("level") << " price=" << order.at("price");
       continue;
     }
 
     if (order.at("side") == "sell") {
       int level = order.at("level");
       if (level_positions[level] <= 0) {
+        skipped_no_position++;
+        LOG_DEBUG() << "ApplyQuote sell order skipped: no position at level=" << level
+                    << " price=" << order.at("price");
         continue;
       }
     }
@@ -259,6 +298,9 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
                << " price_cents=" << order.at("price") << " quantity=" << order.at("quantity")
                << " level=" << order.at("level") << " time=" << time;
   }
+  LOG_INFO() << "ApplyQuote fill check orders=" << strategy.at("orders").size()
+             << " simulated_fills=" << simulated_fills << " skipped_not_touched=" << skipped_not_touched
+             << " skipped_blocked=" << skipped_blocked << " skipped_no_position=" << skipped_no_position;
 
   strategy["last_time"] = time;
   strategy["last_price"] = cents;
