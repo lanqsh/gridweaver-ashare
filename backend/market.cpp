@@ -386,7 +386,11 @@ void PushNotification(std::string destination, std::string title,
   }
   LOG_INFO() << "Sending Bark notification title=\"" << title << "\" body_length=" << body.size();
   LOG_DEBUG() << "Bark notification body: " << body;
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   detail::ValidateReply(detail::RequestBody(origin + "/push", &payload));
+#else
+  LOG_INFO() << "Bark notification skipped (test mode) device_key=" << key;
+#endif
 }
 
 }  // namespace market
