@@ -95,18 +95,18 @@ static void RebuildOrders(Json& strategy) {
     return;
   }
   int price = strategy.at("last_price");
-  std::int64_t below = (price - 1) / step * step - step;
+  std::int64_t below = (price - 1) / step * step;
   std::int64_t above = static_cast<std::int64_t>(price / step) * step + step;
   int buy_orders = 0;
   int sell_orders = 0;
   for (int i = 0; i < levels; ++i, below -= step, above += step) {
     if (below >= lower && below + step <= upper) {
       orders.push_back({{"side", "buy"},
-                        {"price", below},
-                        {"level", below + step},
+                        {"price", below - step},
+                        {"level", below},
                         {"quantity", size}});
       buy_orders++;
-      LOG_TRACE() << "RebuildOrders buy order level=" << i << " price=" << below << " level=" << (below + step) << " quantity=" << size;
+      LOG_TRACE() << "RebuildOrders buy order price=" << (below - step) << " level=" << below << " quantity=" << size;
     }
     if (above <= upper && above >= lower + step && available > 0) {
       auto quantity = std::min<std::int64_t>(available, size);
@@ -116,7 +116,7 @@ static void RebuildOrders(Json& strategy) {
                         {"quantity", quantity}});
       sell_orders++;
       available -= quantity;
-      LOG_TRACE() << "RebuildOrders sell order level=" << i << " price=" << above << " level=" << (above - step) << " quantity=" << quantity << " available_left=" << available;
+      LOG_TRACE() << "RebuildOrders sell order price=" << above << " level=" << (above - step) << " quantity=" << quantity << " available_left=" << available;
     }
   }
   LOG_INFO() << "RebuildOrders completed price=" << price << " step=" << step
