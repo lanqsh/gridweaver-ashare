@@ -422,8 +422,9 @@ void PushNotification(std::string destination, std::string title,
   LOG_DEBUG() << "[BARK] Notification body: " << body;
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   detail::ValidateReply(detail::RequestBody(origin + "/push", &payload));
+  LOG_INFO() << "[BARK] Notification delivered title=\"" << title << "\"";
 #else
-  LOG_INFO() << "[BARK] Notification skipped (test mode) device_key=" << key;
+  LOG_INFO() << "[BARK] Notification skipped (test mode)";
 #endif
 }
 

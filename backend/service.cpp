@@ -377,8 +377,7 @@ bool Service::Deliver(
   std::lock_guard lock(mutex_);
   Query(database_, "DELETE FROM outbox WHERE id=?").Bind(1, id).Next();
   if (!key.empty()) {
-    LOG_INFO() << "[BARK] Notification delivered id=" << id << " title=\"" << title << "\"";
-    LOG_DEBUG() << "[BARK] Delivered body: " << body;
+    LOG_DEBUG() << "[BARK] Outbox item processed id=" << id;
   } else {
     LOG_DEBUG() << "[BARK] Notification skipped (no key) id=" << id;
   }

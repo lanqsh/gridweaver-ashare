@@ -58,6 +58,9 @@ static void RebuildOrders(Json& strategy) {
   std::int64_t locked = 0;
   int simulated_count = 0;
   int confirmed_count = 0;
+  int entries = 0;
+  int tps = 0;
+  std::map<std::int64_t, std::int64_t> positions;
   for (auto& trade : strategy.at("trades")) {
     trade.erase("unmatched");
     if (trade.at("status") != "simulated" &&
@@ -66,6 +69,27 @@ static void RebuildOrders(Json& strategy) {
     }
     int quantity = trade.at("quantity");
     auto change = trade.at("side") == "buy" ? quantity : -quantity;
+    auto level = trade.at("level").get<std::int64_t>();
+    if (trade.value("kind", "") == "market" && change > 0) {
+      int lot = trade.at("allocation_quantity");
+      int spacing = trade.at("allocation_step");
+      int count = trade.at("allocation_levels");
+      int remaining = quantity;
+      for (int i = 0; i < count && remaining > 0; ++i, level += spacing) {
+        int allocated = std::min(remaining, lot);
+        positions[level] += allocated;
+        remaining -= allocated;
+      }
+    } else {
+      positions[level] = std::max<std::int64_t>(0, positions[level] + change);
+      if (trade.value("kind", "") != "market") {
+        if (change > 0) {
+          ++entries;
+        } else {
+          ++tps;
+        }
+      }
+    }
     estimated += change;
     if (trade.at("status") == "confirmed") {
       confirmed += change;
@@ -81,6 +105,8 @@ static void RebuildOrders(Json& strategy) {
   }
   strategy["confirmed"] = confirmed;
   strategy["estimated"] = estimated;
+  strategy["entry_count"] = entries;
+  strategy["tp_count"] = tps;
 
   auto available = std::max<std::int64_t>(0, estimated - locked);
   strategy["sellable"] = available;
@@ -100,16 +126,18 @@ static void RebuildOrders(Json& strategy) {
   int buy_orders = 0;
   int sell_orders = 0;
   for (int i = 0; i < levels; ++i, below -= step, above += step) {
-    if (below >= lower && below + step <= upper) {
+    if (below >= lower && below + step <= upper && positions[below] <= 0) {
       orders.push_back({{"side", "buy"},
-                        {"price", below - step},
+                        {"price", below},
                         {"level", below},
                         {"quantity", size}});
       buy_orders++;
-      LOG_TRACE() << "RebuildOrders buy order price=" << (below - step) << " level=" << below << " quantity=" << size;
+      LOG_TRACE() << "RebuildOrders buy order price=" << below
+                  << " level=" << below << " quantity=" << size;
     }
-    if (above <= upper && above >= lower + step && available > 0) {
-      auto quantity = std::min<std::int64_t>(available, size);
+    auto held = positions[above - step];
+    if (above <= upper && above - step >= lower && available > 0 && held > 0) {
+      auto quantity = std::min<std::int64_t>({available, size, held});
       orders.push_back({{"side", "sell"},
                         {"price", above},
                         {"level", above - step},
@@ -125,17 +153,19 @@ static void RebuildOrders(Json& strategy) {
 }
 
 void UpgradeStrategy(Json& strategy) {
-  if (strategy.at("config").erase("anchor")) {
+  if (!strategy.contains("grid_inventory_version")) {
+    auto& config = strategy.at("config");
+    config.erase("anchor");
+    for (auto& trade : strategy.at("trades")) {
+      if (trade.value("kind", "") == "market") {
+        trade["allocation_step"] = config.at("step");
+        trade["allocation_quantity"] = config.at("quantity");
+        trade["allocation_levels"] = config.at("levels");
+      }
+    }
+    strategy.erase("slots");
+    strategy["grid_inventory_version"] = 1;
     RebuildOrders(strategy);
-  }
-  if (!strategy.contains("slots")) {
-    strategy["slots"] = Json::object();
-  }
-  if (!strategy.contains("entry_count")) {
-    strategy["entry_count"] = 0;
-  }
-  if (!strategy.contains("tp_count")) {
-    strategy["tp_count"] = 0;
   }
 }
 
@@ -168,6 +198,7 @@ static Json ValidateConfig(Json config) {
 
 void UpdateConfig(Json& strategy, Json config) {
   config = ValidateConfig(std::move(config));
+  UpgradeStrategy(strategy);
   if (config.at("symbol") != strategy.at("config").at("symbol")) {
     throw std::invalid_argument("The stock symbol cannot be changed.");
   }
@@ -190,7 +221,7 @@ Json CreateStrategy(Json config) {
                    {"trades", Json::array()},
                    {"history", Json::array()},
                    {"blocked", Json::array()},
-                   {"slots", Json::object()},
+                   {"grid_inventory_version", 1},
                    {"entry_count", 0},
                    {"tp_count", 0}};
   RebuildOrders(strategy);
@@ -241,7 +272,6 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   if (time <= strategy.at("last_time").get<std::string>()) {
     return;
   }
-  bool legacy = strategy.at("config").contains("anchor");
   UpgradeStrategy(strategy);
 
   auto& blocked = strategy.at("blocked");
@@ -256,91 +286,24 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
                << " blocked_before=" << blocked_before << " blocked_after=" << blocked.size();
   }
 
-  std::map<int, std::int64_t> level_positions;
-  for (const auto& trade : strategy.at("trades")) {
-    if (trade.at("status") != "confirmed" && trade.at("status") != "simulated") {
-      continue;
-    }
-    int level = trade.at("level");
-    int quantity = trade.at("quantity");
-    if (trade.at("side") == "buy") {
-      level_positions[level] += quantity;
-    } else {
-      level_positions[level] -= quantity;
-    }
-  }
-
-  auto initial = strategy.at("config").at("initial").get<std::int64_t>();
-  std::int64_t total_level_holdings = 0;
-  for (const auto& [level, qty] : level_positions) {
-    total_level_holdings += qty;
-  }
-  std::int64_t unassigned_holdings = std::max<std::int64_t>(0, strategy.at("estimated").get<std::int64_t>() - total_level_holdings);
-
-  LOG_DEBUG() << "ApplyQuote level_positions count=" << level_positions.size()
-              << " total_level_holdings=" << total_level_holdings
-              << " unassigned_holdings=" << unassigned_holdings;
-
-  auto& slots = strategy["slots"];
-  if (!slots.is_object()) {
-    slots = Json::object();
-  }
-
   auto version = strategy.at("version").get<std::int64_t>();
   int simulated_fills = 0;
   int skipped_not_touched = 0;
   int skipped_blocked = 0;
-  int skipped_no_position = 0;
   for (auto order : strategy.at("orders")) {
     if (!IsTouched(order, cents)) {
       skipped_not_touched++;
       continue;
     }
-    if (!legacy && strategy.at("last_time") != "") {
-      if (std::any_of(blocked.begin(), blocked.end(),
-                      [&](const Json& blocked_order) {
-                        return blocked_order.at("side") == order.at("side") &&
-                               blocked_order.at("level") == order.at("level");
-                      })) {
-        skipped_blocked++;
-        LOG_DEBUG() << "ApplyQuote order blocked side=" << order.at("side")
-                    << " level=" << order.at("level") << " price=" << order.at("price");
-        continue;
-      }
-
-      if (order.at("side") == "sell") {
-        int level = order.at("level");
-        std::string level_key = std::to_string(level);
-        std::string slot_status = slots.value(level_key, "idle");
-
-        if (slot_status != "filled") {
-          skipped_no_position++;
-          LOG_DEBUG() << "ApplyQuote sell order skipped: slot not filled at level=" << level
-                      << " price=" << order.at("price") << " slot_status=" << slot_status;
-          continue;
-        }
-
-        slots[level_key] = "idle";
-        strategy["tp_count"] = strategy.at("tp_count").get<int>() + 1;
-        LOG_INFO() << "ApplyQuote slot reset to idle level=" << level << " after TP fill"
-                   << " tp_count=" << strategy.at("tp_count");
-      } else if (order.at("side") == "buy") {
-        int level = order.at("level");
-        std::string level_key = std::to_string(level);
-        std::string slot_status = slots.value(level_key, "idle");
-
-        if (slot_status == "filled") {
-          skipped_no_position++;
-          LOG_DEBUG() << "ApplyQuote buy order skipped: slot already filled at level=" << level
-                      << " price=" << order.at("price") << " slot_status=" << slot_status;
-          continue;
-        }
-
-        slots[level_key] = "filled";
-        strategy["entry_count"] = strategy.at("entry_count").get<int>() + 1;
-        LOG_INFO() << "ApplyQuote slot set to filled level=" << level << " after entry fill"
-                   << " entry_count=" << strategy.at("entry_count");
-      }
+    if (std::any_of(blocked.begin(), blocked.end(), [&](const Json& item) {
+          return item.at("side") == order.at("side") &&
+                 item.at("level") == order.at("level");
+        })) {
+      skipped_blocked++;
+      LOG_DEBUG() << "ApplyQuote order blocked side=" << order.at("side")
+                  << " level=" << order.at("level")
+                  << " price=" << order.at("price");
+      continue;
     }
 
     order["id"] = std::to_string(strategy.at("trades").size() + 1);
@@ -357,7 +320,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   }
   LOG_INFO() << "ApplyQuote fill check orders=" << strategy.at("orders").size()
              << " simulated_fills=" << simulated_fills << " skipped_not_touched=" << skipped_not_touched
-             << " skipped_blocked=" << skipped_blocked << " skipped_no_position=" << skipped_no_position;
+             << " skipped_blocked=" << skipped_blocked;
 
   strategy["last_time"] = time;
   strategy["last_price"] = cents;
@@ -371,6 +334,9 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
       strategy.at("estimated").get<std::int64_t>() < 2LL * batch) {
     strategy.at("trades").push_back(
         {{"kind", "market"},
+         {"allocation_step", step},
+         {"allocation_quantity", config.at("quantity")},
+         {"allocation_levels", config.at("levels")},
          {"side", "buy"},
          {"level", level},
          {"price", cents},
@@ -446,6 +412,12 @@ void CorrectTrade(Json& strategy, const Json& input) {
     }
     if (prior.contains("kind")) {
       updated["kind"] = prior.at("kind");
+      if (prior.at("kind") == "market") {
+        for (auto key : {"allocation_step", "allocation_quantity",
+                         "allocation_levels"}) {
+          updated[key] = prior.at(key);
+        }
+      }
     }
     updated["id"] = prior.at("id");
     updated["time"] = input.value("time", prior.at("time").get<std::string>());

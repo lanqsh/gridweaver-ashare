@@ -21,8 +21,11 @@ UPDATE strategies SET
   minute='',
   day='',
   doc=json_set(
-    json_remove(doc, '$.nearby_alerts'),
+    json_remove(doc, '$.nearby_alerts', '$.slots'),
     '$.trades', json('[]'),
+    '$.history', json('[]'),
+    '$.entry_count', 0,
+    '$.tp_count', 0,
     '$.orders', json('[]'),
     '$.blocked', json('[]'),
     '$.confirmed', json_extract(doc, '$.config.initial'),
