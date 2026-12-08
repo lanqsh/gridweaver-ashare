@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "logger.h"
+#include "market.h"
 
 namespace ash {
 
