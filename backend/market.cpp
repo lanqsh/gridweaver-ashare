@@ -340,6 +340,7 @@ Quote FetchQuote(std::string symbol, std::string now) {
   auto quote = ParseObservation(raw, symbol, received);
   if (quote.rejection.empty()) {
     LOG_INFO() << "Quote parsed symbol=" << symbol << " minute=" << received.substr(0, 12) << " price_cents=" << quote.price << " volume=" << quote.volume;
+    LOG_NOTICE() << "[PRICE] " << quote.price;
   } else {
     LOG_WARNING() << "Quote rejected symbol=" << symbol << " minute=" << received.substr(0, 12) << " volume=" << quote.volume << " reason=" << quote.rejection;
   }
