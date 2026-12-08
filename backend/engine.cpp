@@ -326,28 +326,33 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   strategy["last_price"] = cents;
   RebuildOrders(strategy);
   const auto& config = strategy.at("config");
-  int batch = config.at("levels").get<int>() * config.at("quantity").get<int>();
+  int levels = config.at("levels");
+  int lot = config.at("quantity");
+  int upper = config.at("upper");
   int step = config.at("step");
   int level = cents - cents % step;
+  int allocation_levels = std::min(levels, (upper - level) / step);
   if (level >= config.at("lower").get<int>() &&
-      level <= config.at("upper").get<int>() - step &&
-      strategy.at("estimated").get<std::int64_t>() < 2LL * batch) {
+      allocation_levels > 0 &&
+      strategy.at("estimated").get<std::int64_t>() < 2LL * levels * lot) {
+    int quantity = allocation_levels * lot;
     strategy.at("trades").push_back(
         {{"kind", "market"},
          {"allocation_step", step},
-         {"allocation_quantity", config.at("quantity")},
-         {"allocation_levels", config.at("levels")},
+         {"allocation_quantity", lot},
+         {"allocation_levels", allocation_levels},
          {"side", "buy"},
          {"level", level},
          {"price", cents},
-         {"quantity", batch},
+         {"quantity", quantity},
          {"time", time},
          {"version", version},
          {"status", "simulated"},
          {"id", std::to_string(strategy.at("trades").size() + 1)}});
     RebuildOrders(strategy);
     LOG_NOTICE() << "Market replenishment triggered price_cents=" << cents
-                 << " quantity=" << batch << " level=" << level << " time=" << time;
+                 << " quantity=" << quantity << " level=" << level
+                 << " time=" << time;
   }
 
   strategy["version"] = version + 1;
