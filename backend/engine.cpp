@@ -262,28 +262,30 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   int skipped_blocked = 0;
   int skipped_no_position = 0;
   for (auto order : strategy.at("orders")) {
-    if (legacy || strategy.at("last_time") == "" || !IsTouched(order, cents)) {
+    if (!IsTouched(order, cents)) {
       skipped_not_touched++;
       continue;
     }
-    if (std::any_of(blocked.begin(), blocked.end(),
-                    [&](const Json& blocked_order) {
-                      return blocked_order.at("side") == order.at("side") &&
-                             blocked_order.at("level") == order.at("level");
-                    })) {
-      skipped_blocked++;
-      LOG_DEBUG() << "ApplyQuote order blocked side=" << order.at("side")
-                  << " level=" << order.at("level") << " price=" << order.at("price");
-      continue;
-    }
-
-    if (order.at("side") == "sell") {
-      int level = order.at("level");
-      if (level_positions[level] <= 0) {
-        skipped_no_position++;
-        LOG_DEBUG() << "ApplyQuote sell order skipped: no position at level=" << level
-                    << " price=" << order.at("price");
+    if (!legacy && strategy.at("last_time") != "") {
+      if (std::any_of(blocked.begin(), blocked.end(),
+                      [&](const Json& blocked_order) {
+                        return blocked_order.at("side") == order.at("side") &&
+                               blocked_order.at("level") == order.at("level");
+                      })) {
+        skipped_blocked++;
+        LOG_DEBUG() << "ApplyQuote order blocked side=" << order.at("side")
+                    << " level=" << order.at("level") << " price=" << order.at("price");
         continue;
+      }
+
+      if (order.at("side") == "sell") {
+        int level = order.at("level");
+        if (level_positions[level] <= 0) {
+          skipped_no_position++;
+          LOG_DEBUG() << "ApplyQuote sell order skipped: no position at level=" << level
+                      << " price=" << order.at("price");
+          continue;
+        }
       }
     }
 
