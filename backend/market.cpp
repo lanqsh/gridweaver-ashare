@@ -117,7 +117,7 @@ static int TestPrice(View symbol, View now, int price) {
   const auto entry = baselines.try_emplace(std::string(symbol),
                                            Baseline{minute, price});
   const auto& base = entry.first->second;
-  const int phase = ((minute - base.minute) % 10 + 10) % 10;
+  const int phase = ((minute - base.minute) % 5 + 5) % 5;
   const int percent = 10 - std::abs((phase + 10) % 40 - 20);
   const auto cents = (std::int64_t{base.price} * (100 + percent) + 50) / 100;
   if (cents > std::numeric_limits<int>::max()) {
