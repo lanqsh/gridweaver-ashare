@@ -327,6 +327,15 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
       } else if (order.at("side") == "buy") {
         int level = order.at("level");
         std::string level_key = std::to_string(level);
+        std::string slot_status = slots.value(level_key, "idle");
+
+        if (slot_status == "filled") {
+          skipped_no_position++;
+          LOG_DEBUG() << "ApplyQuote buy order skipped: slot already filled at level=" << level
+                      << " price=" << order.at("price") << " slot_status=" << slot_status;
+          continue;
+        }
+
         slots[level_key] = "filled";
         strategy["entry_count"] = strategy.at("entry_count").get<int>() + 1;
         LOG_INFO() << "ApplyQuote slot set to filled level=" << level << " after entry fill"
