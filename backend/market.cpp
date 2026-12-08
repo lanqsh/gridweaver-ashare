@@ -14,6 +14,8 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
+#include "logger.h"
+
 namespace market {
 
 namespace detail {
@@ -328,12 +330,20 @@ Quote FetchQuote(std::string symbol, std::string now) {
     throw std::runtime_error("invalid quote request");
   }
 
+  LOG_DEBUG() << "Fetching quote symbol=" << symbol << " minute=" << now.substr(0, 12);
   auto raw = detail::RequestBody("https://qt.gtimg.cn/q=" + symbol);
   auto received = ShanghaiTimestamp();
   if (now.substr(0, 12) != received.substr(0, 12)) {
+    LOG_WARNING() << "Quote arrived late symbol=" << symbol << " scheduled=" << now.substr(0, 12) << " received=" << received.substr(0, 12);
     throw std::runtime_error("quote arrived after scheduled minute");
   }
-  return ParseObservation(raw, symbol, received);
+  auto quote = ParseObservation(raw, symbol, received);
+  if (quote.rejection.empty()) {
+    LOG_INFO() << "Quote parsed symbol=" << symbol << " minute=" << received.substr(0, 12) << " price_cents=" << quote.price << " volume=" << quote.volume;
+  } else {
+    LOG_WARNING() << "Quote rejected symbol=" << symbol << " minute=" << received.substr(0, 12) << " volume=" << quote.volume << " reason=" << quote.rejection;
+  }
+  return quote;
 }
 
 std::string BarkDeviceKey(const std::string& destination,
@@ -374,6 +384,8 @@ void PushNotification(std::string destination, std::string title,
   } catch (const nlohmann::json::exception&) {
     throw std::runtime_error("invalid notification encoding");
   }
+  LOG_INFO() << "Sending Bark notification title=\"" << title << "\" body_length=" << body.size();
+  LOG_DEBUG() << "Bark notification body: " << body;
   detail::ValidateReply(detail::RequestBody(origin + "/push", &payload));
 }
 

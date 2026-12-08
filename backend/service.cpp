@@ -89,6 +89,8 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
     body += "No open orders";
   }
 
+  LOG_INFO() << "Notification prepared uid=" << uid << " reason=\"" << reason << "\" body_length=" << body.size();
+  LOG_DEBUG() << "Notification body: " << body;
   QueueNotification(uid, state, reason, body);
 }
 
@@ -180,13 +182,15 @@ void Service::Tick(
       volumes.emplace(symbol, quote.volume);
       if (quote.rejection.empty()) {
         prices.emplace(symbol, quote.price);
-        LOG_TRACE() << "Quote accepted symbol=" << symbol << " minute=" << minute
-                    << " price_cents=" << quote.price << " volume=" << quote.volume;
+        LOG_INFO() << "Quote accepted symbol=" << symbol << " minute=" << minute
+                   << " price_cents=" << quote.price << " volume=" << quote.volume;
       } else {
-        LOG_WARNING() << symbol << " quote: " << quote.rejection;
+        LOG_WARNING() << "Quote rejected symbol=" << symbol << " minute=" << minute
+                      << " volume=" << quote.volume << " reason=" << quote.rejection;
       }
     } catch (const std::exception& e) {
-      LOG_WARNING() << symbol << " quote: " << e.what();
+      LOG_WARNING() << "Quote fetch failed symbol=" << symbol << " minute=" << minute
+                    << " error=" << e.what();
     }
   }
 
@@ -215,8 +219,20 @@ void Service::Tick(
       auto state = Json::parse(row.Text(1));
       auto before = state;
       bool opening = row.Text(2) != day;
+
+      LOG_DEBUG() << "Strategy before quote strategy=" << id << " confirmed=" << before.at("confirmed")
+                  << " estimated=" << before.at("estimated") << " sellable=" << before.at("sellable")
+                  << " orders=" << before.at("orders").size() << " trades=" << before.at("trades").size();
+
       ash::ApplyQuote(state, price, now);
       bool filled = state.at("trades").size() > before.at("trades").size();
+
+      LOG_INFO() << "Strategy after quote strategy=" << id << " symbol=" << state.at("config").at("symbol")
+                 << " price_cents=" << price << " minute=" << minute << " opening=" << opening
+                 << " filled=" << filled << " confirmed=" << state.at("confirmed")
+                 << " estimated=" << state.at("estimated") << " sellable=" << state.at("sellable")
+                 << " orders=" << state.at("orders").size() << " trades=" << state.at("trades").size();
+
       if (opening || filled || before.at("orders") != state.at("orders")) {
         Notify(uid, before, state,
                opening && filled ? "Opening orders and simulated fills"
@@ -289,7 +305,8 @@ bool Service::Deliver(
   std::lock_guard lock(mutex_);
   Query(database_, "DELETE FROM outbox WHERE id=?").Bind(1, id).Next();
   if (!key.empty()) {
-    LOG_INFO() << "Bark notification delivered id=" << id;
+    LOG_INFO() << "Bark notification delivered id=" << id << " title=\"" << title << "\"";
+    LOG_DEBUG() << "Delivered notification body: " << body;
   } else {
     LOG_DEBUG() << "Bark notification skipped (no key) id=" << id;
   }

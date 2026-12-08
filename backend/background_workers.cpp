@@ -33,7 +33,7 @@ void BackgroundWorkers::Poll() {
       if (market::IsTradingMinute(timestamp) &&
           timestamp.substr(0, 12) != previous) {
         previous = timestamp.substr(0, 12);
-        LOG_DEBUG() << "Polling quotes for " << previous;
+        LOG_INFO() << "Polling quotes for minute=" << previous;
         service_.Tick(timestamp, market::FetchQuote);
       }
     } catch (const std::exception& e) {

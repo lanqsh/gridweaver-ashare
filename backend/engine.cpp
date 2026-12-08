@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "logger.h"
+
 namespace ash {
 
 static int ReadInteger(const Json& object, const char* key, int minimum = 1) {
@@ -226,6 +228,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   }
 
   auto version = strategy.at("version").get<std::int64_t>();
+  int simulated_fills = 0;
   for (auto order : strategy.at("orders")) {
     if (legacy || strategy.at("last_time") == "" || !IsTouched(order, cents)) {
       continue;
@@ -251,6 +254,10 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
     order["version"] = version;
     RearmNearbyAlert(strategy, order);
     strategy.at("trades").push_back(std::move(order));
+    simulated_fills++;
+    LOG_INFO() << "Simulated fill created side=" << order.at("side")
+               << " price_cents=" << order.at("price") << " quantity=" << order.at("quantity")
+               << " level=" << order.at("level") << " time=" << time;
   }
 
   strategy["last_time"] = time;
@@ -274,9 +281,13 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
          {"status", "simulated"},
          {"id", std::to_string(strategy.at("trades").size() + 1)}});
     RebuildOrders(strategy);
+    LOG_NOTICE() << "Market replenishment triggered price_cents=" << cents
+                 << " quantity=" << batch << " level=" << level << " time=" << time;
   }
 
   strategy["version"] = version + 1;
+  LOG_DEBUG() << "Quote applied price_cents=" << cents << " time=" << time
+              << " simulated_fills=" << simulated_fills << " new_version=" << (version + 1);
 }
 
 void CorrectTrade(Json& strategy, const Json& input) {
@@ -323,6 +334,8 @@ void CorrectTrade(Json& strategy, const Json& input) {
     updated["id"] = std::to_string(trades.size() + 1);
     updated["time"] = input.at("time");
     trades.push_back(updated);
+    LOG_NOTICE() << "Trade created side=" << side << " status=" << status
+                 << " price_cents=" << price << " quantity=" << quantity << " level=" << level;
   } else {
     auto prior = *it;
     if ((prior.at("status") == "simulated" ||
@@ -347,6 +360,9 @@ void CorrectTrade(Json& strategy, const Json& input) {
           BlockLevel(strategy, prior);
         }
       }
+      LOG_NOTICE() << "Trade updated id=" << updated.at("id") << " side=" << side
+                   << " status=" << status << " price_cents=" << price
+                   << " quantity=" << quantity << " level=" << level;
     }
     *it = updated;
   }
@@ -356,6 +372,7 @@ void CorrectTrade(Json& strategy, const Json& input) {
   }
   strategy["version"] = version + 1;
   RebuildOrders(strategy);
+  LOG_DEBUG() << "Trade corrected new_version=" << (version + 1);
 }
 
 }  // namespace ash
