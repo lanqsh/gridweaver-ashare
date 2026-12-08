@@ -113,7 +113,7 @@ static std::map<std::string, TestConfig> g_test_configs;
 namespace detail {
 
 static int TestPrice(View symbol, View now, int price) {
-  constexpr int kDirections[] = {1, 1, -1};
+  constexpr int kDirections[] = {1, 1, 1, -1, -1};
   constexpr size_t kDirectionCount = sizeof(kDirections) / sizeof(kDirections[0]);
 
   struct State {
