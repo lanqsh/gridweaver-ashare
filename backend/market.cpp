@@ -97,6 +97,8 @@ static int ParseCents(View text) {
   return yuan * 100 + fen;
 }
 
+}  // namespace detail
+
 #ifdef GRIDWEAVER_ASHARE_MARKET_TEST
 
 struct TestConfig {
@@ -107,6 +109,8 @@ struct TestConfig {
 
 static std::mutex g_config_mutex;
 static std::map<std::string, TestConfig> g_test_configs;
+
+namespace detail {
 
 static int TestPrice(View symbol, View now, int price) {
   constexpr int kDirections[] = {1, 1, -1};
@@ -150,11 +154,11 @@ static int TestPrice(View symbol, View now, int price) {
   return state.current_price;
 }
 
-void RegisterTestConfig(View symbol, int lower, int upper, int step) {
-  std::lock_guard lock(g_config_mutex);
-  g_test_configs[std::string(symbol)] = {lower, upper, step};
-}
+}  // namespace detail
+
 #endif
+
+namespace detail {
 
 static size_t ReceiveBody(char* data, size_t size, size_t count,
                           void* target) noexcept {
@@ -422,5 +426,12 @@ void PushNotification(std::string destination, std::string title,
   LOG_INFO() << "[BARK] Notification skipped (test mode) device_key=" << key;
 #endif
 }
+
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+void RegisterTestConfig(detail::View symbol, int lower, int upper, int step) {
+  std::lock_guard lock(g_config_mutex);
+  g_test_configs[std::string(symbol)] = {lower, upper, step};
+}
+#endif
 
 }  // namespace market
