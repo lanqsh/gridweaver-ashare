@@ -143,6 +143,7 @@ void Service::Tick(
   const auto minute = now.substr(0, 12);
   const auto day = now.substr(0, 8);
   std::map<std::string, std::vector<std::int64_t>> groups;
+  static bool first_tick = true;
   {
     std::lock_guard lock(mutex_);
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
@@ -229,9 +230,9 @@ void Service::Tick(
       auto before = state;
       bool opening = row.Text(2) != day;
 
-      if (opening) {
+      if (first_tick) {
         const auto& config = state.at("config");
-        LOG_NOTICE() << "[STRATEGY_START] Strategy started strategy=" << id << " uid=" << uid
+        LOG_NOTICE() << "[STRATEGY_START] Strategy loaded strategy=" << id << " uid=" << uid
                      << " symbol=" << config.at("symbol").get<std::string>()
                      << " lower=" << config.at("lower").get<int>()
                      << " upper=" << config.at("upper").get<int>()
@@ -287,6 +288,8 @@ void Service::Tick(
       }
     }
   }
+
+  first_tick = false;
 }
 
 bool Service::Deliver(
