@@ -131,6 +131,12 @@ void UpgradeStrategy(Json& strategy) {
   if (!strategy.contains("slots")) {
     strategy["slots"] = Json::object();
   }
+  if (!strategy.contains("entry_count")) {
+    strategy["entry_count"] = 0;
+  }
+  if (!strategy.contains("tp_count")) {
+    strategy["tp_count"] = 0;
+  }
 }
 
 static Json ValidateConfig(Json config) {
@@ -184,7 +190,9 @@ Json CreateStrategy(Json config) {
                    {"trades", Json::array()},
                    {"history", Json::array()},
                    {"blocked", Json::array()},
-                   {"slots", Json::object()}};
+                   {"slots", Json::object()},
+                   {"entry_count", 0},
+                   {"tp_count", 0}};
   RebuildOrders(strategy);
   return strategy;
 }
@@ -313,12 +321,16 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
         }
 
         slots[level_key] = "idle";
-        LOG_INFO() << "ApplyQuote slot reset to idle level=" << level << " after TP fill";
+        strategy["tp_count"] = strategy.at("tp_count").get<int>() + 1;
+        LOG_INFO() << "ApplyQuote slot reset to idle level=" << level << " after TP fill"
+                   << " tp_count=" << strategy.at("tp_count");
       } else if (order.at("side") == "buy") {
         int level = order.at("level");
         std::string level_key = std::to_string(level);
         slots[level_key] = "filled";
-        LOG_INFO() << "ApplyQuote slot set to filled level=" << level << " after entry fill";
+        strategy["entry_count"] = strategy.at("entry_count").get<int>() + 1;
+        LOG_INFO() << "ApplyQuote slot set to filled level=" << level << " after entry fill"
+                   << " entry_count=" << strategy.at("entry_count");
       }
     }
 
@@ -365,7 +377,9 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
 
   strategy["version"] = version + 1;
   LOG_DEBUG() << "Quote applied price_cents=" << cents << " time=" << time
-              << " simulated_fills=" << simulated_fills << " new_version=" << (version + 1);
+              << " simulated_fills=" << simulated_fills << " new_version=" << (version + 1)
+              << " entry_count=" << strategy.at("entry_count")
+              << " tp_count=" << strategy.at("tp_count");
 }
 
 void CorrectTrade(Json& strategy, const Json& input) {
