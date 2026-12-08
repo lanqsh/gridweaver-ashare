@@ -15,7 +15,9 @@ BEGIN IMMEDIATE;
 DELETE FROM outbox;
 DELETE FROM market_closures;
 DELETE FROM quotes;
-UPDATE strategies SET minute='', day='';
+DELETE FROM requests;
+DELETE FROM sessions;
+UPDATE strategies SET minute='', day='', doc=json_remove(doc, '$.nearby_alerts');
 
 COMMIT;
 EOF
@@ -26,6 +28,11 @@ sqlite3 "$DB_PATH" <<EOF
 SELECT 'Users: ' || COUNT(*) FROM users;
 SELECT 'Strategies: ' || COUNT(*) FROM strategies;
 SELECT 'Trades in strategies: ' || SUM(json_array_length(json_extract(doc, '$.trades'))) FROM strategies;
+SELECT 'Sessions: ' || COUNT(*) FROM sessions;
+SELECT 'Requests: ' || COUNT(*) FROM requests;
+SELECT 'Outbox: ' || COUNT(*) FROM outbox;
+SELECT 'Quotes: ' || COUNT(*) FROM quotes;
+SELECT 'Market closures: ' || COUNT(*) FROM market_closures;
 EOF
 
 echo "Runtime data cleaned"
