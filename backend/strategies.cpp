@@ -22,17 +22,27 @@ Json Strategies::List(int uid) {
 }
 
 Json Strategies::Create(int uid, const Json& input) {
+  LOG_INFO() << "Creating strategy uid=" << uid << " symbol=" << input.at("symbol")
+             << " lower=" << input.at("lower") << " upper=" << input.at("upper")
+             << " step=" << input.at("step") << " quantity=" << input.at("quantity")
+             << " levels=" << input.at("levels") << " initial=" << input.at("initial");
   auto strategy = ash::CreateStrategy(input);
   Query(db, "INSERT INTO strategies(uid,doc) VALUES(?,?)")
       .Bind(1, uid)
       .Bind(2, strategy.dump())
       .Next();
   strategy["id"] = sqlite3_last_insert_rowid(db.handle());
-  LOG_NOTICE() << "Strategy created id=" << strategy.at("id") << " uid=" << uid;
+  LOG_NOTICE() << "Strategy created successfully id=" << strategy.at("id") << " uid=" << uid
+               << " symbol=" << strategy.at("config").at("symbol")
+               << " orders=" << strategy.at("orders").size();
   return strategy;
 }
 
 Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
+  LOG_INFO() << "Updating strategy id=" << sid << " uid=" << uid
+             << " new_lower=" << input.at("lower") << " new_upper=" << input.at("upper")
+             << " new_step=" << input.at("step") << " new_quantity=" << input.at("quantity")
+             << " new_levels=" << input.at("levels");
   Transaction tx(db);
   Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
   row.Bind(1, sid).Bind(2, uid);
@@ -42,13 +52,16 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
   auto id = row.Number(0);
   auto strategy = Json::parse(row.Text(1));
   auto before = strategy;
+  LOG_DEBUG() << "Strategy before update id=" << id << " confirmed=" << before.at("confirmed")
+              << " estimated=" << before.at("estimated") << " orders=" << before.at("orders").size();
   ash::UpdateConfig(strategy, input);
   service.Save(id, strategy);
   if (before.at("orders") != strategy.at("orders")) {
     service.Notify(uid, before, strategy, "Grid parameters updated");
   }
   tx.Commit();
-  LOG_NOTICE() << "Strategy configuration updated id=" << id << " uid=" << uid;
+  LOG_NOTICE() << "Strategy updated successfully id=" << id << " uid=" << uid
+               << " orders=" << strategy.at("orders").size() << " version=" << strategy.at("version");
   strategy["id"] = id;
   return strategy;
 }
@@ -58,6 +71,10 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   if (nonce.empty() || nonce.size() > 128) {
     throw HttpError(400, "A valid request ID is required.");
   }
+  LOG_INFO() << "Recording trade strategy=" << sid << " uid=" << uid
+             << " side=" << input.at("side") << " status=" << input.at("status")
+             << " price=" << input.at("price") << " quantity=" << input.at("quantity")
+             << " level=" << input.at("level") << " request_id=" << nonce;
   Transaction tx(db);
   Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
   row.Bind(1, sid).Bind(2, uid);
@@ -76,6 +93,7 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
     if (previous_request.Text(0) != input.dump()) {
       throw HttpError(409, "Request ID already used for a different trade.");
     }
+    LOG_WARNING() << "Trade request replay detected strategy=" << id << " request_id=" << nonce;
   } else {
     if (input.contains("expected_status")) {
       const auto& trades = strategy.at("trades");
@@ -86,6 +104,7 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
           pending == trades.end() || pending->at("status") != "simulated") {
         throw HttpError(409, "This fill is no longer awaiting confirmation.");
       }
+      LOG_DEBUG() << "Confirming simulated trade id=" << input.at("id") << " strategy=" << id;
     }
     Query(db, "INSERT INTO requests VALUES(?,?,?)")
         .Bind(1, id)
@@ -94,11 +113,16 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
         .Next();
 
     auto before = strategy;
+    LOG_DEBUG() << "Strategy before trade strategy=" << id << " confirmed=" << before.at("confirmed")
+                << " estimated=" << before.at("estimated") << " trades=" << before.at("trades").size();
     if (!input.contains("time") && !input.contains("id")) {
       input["time"] = market::ShanghaiTimestamp();
     }
     ash::CorrectTrade(strategy, input);
     service.Save(id, strategy);
+    LOG_INFO() << "Strategy after trade strategy=" << id << " confirmed=" << strategy.at("confirmed")
+               << " estimated=" << strategy.at("estimated") << " trades=" << strategy.at("trades").size()
+               << " orders=" << strategy.at("orders").size();
     if (!input.contains("id") || before.at("orders") != strategy.at("orders") ||
         before.at("estimated") != strategy.at("estimated")) {
       service.Notify(uid, before, strategy, "Trade record updated");
@@ -106,9 +130,10 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
   }
   tx.Commit();
   if (replay) {
-    LOG_DEBUG() << "Trade request replayed strategy=" << id << " uid=" << uid;
+    LOG_DEBUG() << "Trade request replayed strategy=" << id << " uid=" << uid << " request_id=" << nonce;
   } else {
-    LOG_NOTICE() << "Trade record updated strategy=" << id << " uid=" << uid;
+    LOG_NOTICE() << "Trade recorded successfully strategy=" << id << " uid=" << uid
+                 << " side=" << input.at("side") << " status=" << input.at("status");
   }
   strategy["id"] = id;
   return strategy;
