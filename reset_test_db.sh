@@ -19,9 +19,12 @@ DELETE FROM requests;
 UPDATE strategies SET minute='', day='';
 DELETE FROM strategies WHERE id NOT IN (SELECT DISTINCT sid FROM requests);
 
-VACUUM;
 COMMIT;
+EOF
 
+sqlite3 "$DB_PATH" "VACUUM;"
+
+sqlite3 "$DB_PATH" <<EOF
 SELECT 'Remaining users: ' || COUNT(*) FROM users;
 SELECT 'Remaining strategies: ' || COUNT(*) FROM strategies;
 SELECT 'Remaining outbox: ' || COUNT(*) FROM outbox;

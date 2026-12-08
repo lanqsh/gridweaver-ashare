@@ -17,9 +17,12 @@ DELETE FROM market_closures;
 DELETE FROM quotes;
 UPDATE strategies SET minute='', day='';
 
-VACUUM;
 COMMIT;
+EOF
 
+sqlite3 "$DB_PATH" "VACUUM;"
+
+sqlite3 "$DB_PATH" <<EOF
 SELECT 'Users: ' || COUNT(*) FROM users;
 SELECT 'Strategies: ' || COUNT(*) FROM strategies;
 SELECT 'Trades in strategies: ' || SUM(json_array_length(json_extract(doc, '$.trades'))) FROM strategies;
