@@ -98,52 +98,61 @@ static int ParseCents(View text) {
 }
 
 #ifdef GRIDWEAVER_ASHARE_MARKET_TEST
-static int TestPrice(View symbol, View now, int price) {
-  std::tm date{};
-  date.tm_year = Number(now.substr(0, 4)) - 1900;
-  date.tm_mon = Number(now.substr(4, 2)) - 1;
-  date.tm_mday = Number(now.substr(6, 2));
-  date.tm_hour = Number(now.substr(8, 2));
-  date.tm_min = Number(now.substr(10, 2));
-  const auto minute = timegm(&date) / 60;
 
-  struct Baseline {
-    std::time_t minute;
-    int price;
-    int last_price;
+struct TestConfig {
+  int lower;
+  int upper;
+  int step;
+};
+
+static std::mutex g_config_mutex;
+static std::map<std::string, TestConfig> g_test_configs;
+
+static int TestPrice(View symbol, View now, int price) {
+  constexpr int kDirections[] = {1, 1, -1};
+  constexpr size_t kDirectionCount = sizeof(kDirections) / sizeof(kDirections[0]);
+
+  struct State {
+    int current_price;
+    size_t index;
+    bool initialized;
   };
   static std::mutex mutex;
-  static std::map<std::string, Baseline> baselines;
+  static std::map<std::string, State> states;
   std::lock_guard lock(mutex);
-  const auto entry = baselines.try_emplace(std::string(symbol),
-                                           Baseline{minute, price, price});
-  auto& base = entry.first->second;
 
-  const int elapsed = minute - base.minute;
-  const int cycle = elapsed % 10;
-  int target_percent;
-  if (cycle < 5) {
-    target_percent = cycle * 2;
-  } else {
-    target_percent = (10 - cycle) * 2;
+  TestConfig config;
+  {
+    std::lock_guard config_lock(g_config_mutex);
+    auto it = g_test_configs.find(std::string(symbol));
+    if (it == g_test_configs.end()) {
+      config = {price, price, 50};
+    } else {
+      config = it->second;
+    }
   }
 
-  const auto target_cents = (std::int64_t{base.price} * (100 + target_percent) + 50) / 100;
-  const int max_change = std::max(1, base.last_price / 100);
-  int new_price;
-  if (target_cents > base.last_price + max_change) {
-    new_price = base.last_price + max_change;
-  } else if (target_cents < base.last_price - max_change) {
-    new_price = base.last_price - max_change;
-  } else {
-    new_price = static_cast<int>(target_cents);
+  auto entry = states.try_emplace(std::string(symbol), State{(config.lower + config.upper) / 2, 0, false});
+  auto& state = entry.first->second;
+
+  if (!state.initialized) {
+    state.initialized = true;
+    return state.current_price;
   }
 
-  if (new_price > std::numeric_limits<int>::max()) {
+  state.current_price += kDirections[state.index] * config.step;
+  state.index = (state.index + 1) % kDirectionCount;
+
+  if (state.current_price <= 0 || state.current_price > std::numeric_limits<int>::max()) {
     throw std::runtime_error("test quote price out of range");
   }
-  base.last_price = new_price;
-  return new_price;
+
+  return state.current_price;
+}
+
+void RegisterTestConfig(View symbol, int lower, int upper, int step) {
+  std::lock_guard lock(g_config_mutex);
+  g_test_configs[std::string(symbol)] = {lower, upper, step};
 }
 #endif
 

@@ -54,6 +54,11 @@ std::string BarkDeviceKey(const std::string& destination,
                           const std::string& origin);
 void PushNotification(std::string destination, std::string title,
                       std::string body, const std::string& origin);
+
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+void RegisterTestConfig(std::string_view symbol, int lower, int upper, int step);
+#endif
+
 }  // namespace market
 
 #endif

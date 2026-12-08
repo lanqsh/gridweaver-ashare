@@ -262,6 +262,15 @@ void Service::Tick(
       auto before = state;
       bool opening = row.Text(2) != day;
 
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+      const auto& config = state.at("config");
+      market::RegisterTestConfig(
+          config.at("symbol").get<std::string>(),
+          config.at("lower").get<int>(),
+          config.at("upper").get<int>(),
+          config.at("step").get<int>());
+#endif
+
       if (first_tick) {
         const auto& config = state.at("config");
         LOG_NOTICE() << "[STRATEGY_START] Strategy loaded strategy=" << id << " uid=" << uid
