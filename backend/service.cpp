@@ -229,6 +229,20 @@ void Service::Tick(
       auto before = state;
       bool opening = row.Text(2) != day;
 
+      if (opening) {
+        const auto& config = state.at("config");
+        LOG_NOTICE() << "[STRATEGY_START] Strategy started strategy=" << id << " uid=" << uid
+                     << " symbol=" << config.at("symbol").get<std::string>()
+                     << " lower=" << config.at("lower").get<int>()
+                     << " upper=" << config.at("upper").get<int>()
+                     << " step=" << config.at("step").get<int>()
+                     << " quantity=" << config.at("quantity").get<int>()
+                     << " levels=" << config.at("levels").get<int>()
+                     << " initial=" << config.at("initial").get<int>()
+                     << " confirmed=" << before.at("confirmed").get<int>()
+                     << " estimated=" << before.at("estimated").get<int>();
+      }
+
       LOG_DEBUG() << "Strategy before quote strategy=" << id << " symbol=" << symbol
                   << " opening=" << opening << " confirmed=" << before.at("confirmed")
                   << " estimated=" << before.at("estimated") << " sellable=" << before.at("sellable")
