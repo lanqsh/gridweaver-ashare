@@ -27,7 +27,7 @@ int main() {
     if (!http.bind_to_port(settings.host, settings.port)) {
       throw std::runtime_error("cannot bind port");
     }
-    LOG_NOTICE() << "Listening on " << settings.host << ':' << settings.port;
+    LOG_NOTICE() << "=== START ===\n Listening on " << settings.host << ':' << settings.port;
 
     bool ok;
     {
