@@ -64,7 +64,7 @@ static int SessionSeconds(View text) {
                  kWeekdayOffsets[month - 1] + day) %
                 7;
   if (weekday == 0 || weekday == 6 ||
-      !((minute >= 570 && minute <= 690) || (minute >= 780 && minute <= 900))) {
+      !((minute >= 565 && minute <= 690) || (minute >= 780 && minute <= 900))) {
     return -1;
   }
 #endif
@@ -334,19 +334,21 @@ Quote ParseObservation(std::string_view raw, std::string_view symbol,
   if (current < 0 || quoted < 0 || fields[30] > now) {
     throw std::runtime_error("stale or invalid quote time");
   }
-#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
+  return {detail::TestPrice(symbol, now, detail::ParseCents(fields[3])),
+          volume, {}};
+#else
   if (now.substr(0, 8) != fields[30].substr(0, 8) || current - quoted > 60) {
     return {0, volume, "stale or invalid quote time"};
   }
   if (volume == 0 || !fields[40].empty()) {
     return {0, volume, "inactive or suspended quote"};
   }
+  const int last_price = detail::ParseCents(fields[3]);
+  const int previous_close = detail::ParseCents(fields[4]);
+  const int open = detail::ParseCents(fields[5]);
+  return {last_price, volume, {}, previous_close, open};
 #endif
-  int price = detail::ParseCents(fields[3]);
-#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
-  price = detail::TestPrice(symbol, now, price);
-#endif
-  return {price, volume, {}};
 }
 
 int ParseQuote(std::string_view raw, std::string_view symbol,

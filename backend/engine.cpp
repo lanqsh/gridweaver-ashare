@@ -45,7 +45,7 @@ static std::string TradeDay(const std::string& time) {
   return time.substr(0, 8);
 }
 
-static void RebuildOrders(Json& strategy) {
+static void RebuildOrders(Json& strategy, int auction_open = 0) {
   const auto& config = strategy.at("config");
   int step = config.at("step");
   int lower = config.at("lower");
@@ -125,8 +125,19 @@ static void RebuildOrders(Json& strategy) {
   std::int64_t above = static_cast<std::int64_t>(price / step) * step + step;
   int buy_orders = 0;
   int sell_orders = 0;
-  for (int i = 0; i < levels; ++i, below -= step, above += step) {
-    if (below >= lower && below + step <= upper && positions[below] <= 0) {
+  std::int64_t count = levels;
+  if (auction_open != 0) {
+    below = std::min<std::int64_t>(below, (upper - step) / step * step);
+    auto first_sell = ((static_cast<std::int64_t>(lower) - 1) / step + 2) * step;
+    above = std::max(above, first_sell);
+    auto distance = auction_open < price
+                        ? below - std::max(lower, auction_open)
+                        : std::min(upper, auction_open) - above;
+    count = distance < 0 ? 0 : distance / step + 1;
+  }
+  for (std::int64_t i = 0; i < count; ++i, below -= step, above += step) {
+    if ((!auction_open || auction_open < price) && below >= lower &&
+        below + step <= upper && positions[below] <= 0) {
       orders.push_back({{"side", "buy"},
                         {"price", below},
                         {"level", below},
@@ -134,6 +145,9 @@ static void RebuildOrders(Json& strategy) {
       buy_orders++;
       LOG_TRACE() << "RebuildOrders buy order price=" << below
                   << " level=" << below << " quantity=" << size;
+    }
+    if (auction_open && auction_open <= price) {
+      continue;
     }
     auto held = positions[above - step];
     if (above <= upper && above - step >= lower && available > 0 && held > 0) {
@@ -265,19 +279,15 @@ static void BlockLevel(Json& strategy, const Json& trade) {
   }
 }
 
-void ApplyQuote(Json& strategy, int cents, const std::string& time) {
-  if (cents <= 0) {
-    throw std::invalid_argument("Invalid quote.");
-  }
-  if (time <= strategy.at("last_time").get<std::string>()) {
-    return;
-  }
-  UpgradeStrategy(strategy);
-
+static void FillOrders(Json& strategy, int cents, const std::string& time,
+                       bool auction) {
   auto& blocked = strategy.at("blocked");
   int blocked_before = blocked.size();
   blocked.erase(std::remove_if(blocked.begin(), blocked.end(),
                                [&](const Json& order) {
+                                 if (auction && order.at("side") == "sell") {
+                                   return cents < order.at("price").get<int>();
+                                 }
                                  return !IsTouched(order, cents);
                                }),
                 blocked.end());
@@ -291,7 +301,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   int skipped_not_touched = 0;
   int skipped_blocked = 0;
   for (auto order : strategy.at("orders")) {
-    if (!IsTouched(order, cents)) {
+    if (!auction && !IsTouched(order, cents)) {
       skipped_not_touched++;
       continue;
     }
@@ -310,6 +320,10 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
     order["time"] = time;
     order["status"] = "simulated";
     order["version"] = version;
+    if (auction) {
+      order["kind"] = "auction";
+      order["price"] = cents;
+    }
     RearmNearbyAlert(strategy, order);
     LOG_INFO() << "[GRID_FILL] Simulated fill side=" << order.at("side").get<std::string>()
                << " price_cents=" << order.at("price").get<int>()
@@ -321,6 +335,28 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
   LOG_INFO() << "ApplyQuote fill check orders=" << strategy.at("orders").size()
              << " simulated_fills=" << simulated_fills << " skipped_not_touched=" << skipped_not_touched
              << " skipped_blocked=" << skipped_blocked;
+}
+
+void ApplyQuote(Json& strategy, int cents, const std::string& time,
+                int previous_close, int open) {
+  if (cents <= 0) {
+    throw std::invalid_argument("Invalid quote.");
+  }
+  if (time <= strategy.at("last_time").get<std::string>()) {
+    return;
+  }
+  UpgradeStrategy(strategy);
+  if (open > 0 && previous_close > 0 && !strategy.at("last_price").is_null()) {
+    auto auction_time = TradeDay(time) + "092500";
+    strategy["last_time"] = auction_time;
+    strategy["last_price"] = previous_close;
+    RebuildOrders(strategy, open);
+    FillOrders(strategy, open, auction_time, true);
+    strategy["last_price"] = open;
+    RebuildOrders(strategy);
+  }
+  FillOrders(strategy, cents, time, false);
+  auto version = strategy.at("version").get<std::int64_t>();
 
   strategy["last_time"] = time;
   strategy["last_price"] = cents;
@@ -357,7 +393,7 @@ void ApplyQuote(Json& strategy, int cents, const std::string& time) {
 
   strategy["version"] = version + 1;
   LOG_DEBUG() << "Quote applied price_cents=" << cents << " time=" << time
-              << " simulated_fills=" << simulated_fills << " new_version=" << (version + 1)
+              << " new_version=" << (version + 1)
               << " entry_count=" << strategy.at("entry_count")
               << " tp_count=" << strategy.at("tp_count");
 }

@@ -82,7 +82,13 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
   for (auto i = before.at("trades").size(); i < state.at("trades").size();
        ++i) {
     const auto& fill = state.at("trades").at(i);
-    if (fill.value("kind", "") == "market") {
+    if (fill.value("kind", "") == "auction") {
+      body += "Opening gap: market " + fill.at("side").get<std::string>() +
+              " " + std::to_string(fill.at("quantity").get<int>()) +
+              " shares (open " + FormatYuan(fill.at("price")) +
+              " CNY, slot " + FormatYuan(fill.at("level")) +
+              " CNY). Confirm actual fill.\n";
+    } else if (fill.value("kind", "") == "market") {
       body += "Market replenishment: buy " +
               std::to_string(fill.at("quantity").get<int>()) +
               " shares (reference " + FormatYuan(fill.at("price")) +
@@ -202,7 +208,7 @@ void Service::Tick(
                                                         [](int sum, const auto& p) { return sum + p.second.size(); });
 
   market::VolumeMonitor::Volumes volumes;
-  std::map<std::string, int> prices;
+  std::map<std::string, market::Quote> quotes;
   for (const auto& [symbol, ids] : groups) {
     {
       std::lock_guard lock(mutex_);
@@ -223,7 +229,7 @@ void Service::Tick(
       auto quote = fetch(symbol, now);
       volumes.emplace(symbol, quote.volume);
       if (quote.rejection.empty()) {
-        prices.emplace(symbol, quote.price);
+        quotes.emplace(symbol, quote);
         LOG_INFO() << "Quote accepted symbol=" << symbol << " minute=" << minute
                    << " price_cents=" << quote.price << " volume=" << quote.volume;
       } else {
@@ -247,7 +253,9 @@ void Service::Tick(
     return;
   }
 #endif
-  for (const auto& [symbol, price] : prices) {
+  for (const auto& [symbol, quote] : quotes) {
+    int price = quote.open > 0 && now.substr(8, 4) < "0930" ? quote.open
+                                                            : quote.price;
     for (auto id : groups.at(symbol)) {
       std::lock_guard lock(mutex_);
       Transaction tx(database_);
@@ -261,6 +269,11 @@ void Service::Tick(
       auto state = Json::parse(row.Text(1));
       auto before = state;
       bool opening = row.Text(2) != day;
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+      if (!opening && now.substr(8, 4) < "0930") {
+        continue;
+      }
+#endif
 
 #ifdef GRIDWEAVER_ASHARE_MARKET_TEST
       const auto& config = state.at("config");
@@ -291,7 +304,8 @@ void Service::Tick(
                   << " orders=" << before.at("orders").size() << " trades=" << before.at("trades").size()
                   << " blocked=" << before.at("blocked").size();
 
-      ash::ApplyQuote(state, price, now);
+      ash::ApplyQuote(state, price, now, opening ? quote.previous_close : 0,
+                      opening ? quote.open : 0);
       bool filled = state.at("trades").size() > before.at("trades").size();
 
       LOG_INFO() << "Strategy after quote strategy=" << id << " symbol=" << state.at("config").at("symbol")

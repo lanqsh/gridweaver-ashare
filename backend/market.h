@@ -26,6 +26,8 @@ struct Quote {
   int price;
   std::uint64_t volume;
   std::string rejection;
+  int previous_close = 0;
+  int open = 0;
 };
 
 class VolumeMonitor {
