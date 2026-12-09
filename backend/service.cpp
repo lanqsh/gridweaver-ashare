@@ -336,15 +336,12 @@ void Service::Tick(
                  << " sellable=" << state.at("sellable") << " orders=" << state.at("orders").size()
                  << " trades=" << state.at("trades").size() << " blocked=" << state.at("blocked").size();
 
-      if (opening || filled || before.at("orders") != state.at("orders")) {
+      if (opening || filled) {
         Notify(uid, before, state,
                opening && filled ? "Opening orders and simulated fills"
                : filled          ? "Simulated fill"
-               : opening         ? "Opening orders"
-                                 : "Updated orders",
+                                 : "Opening orders",
                opening);
-      } else {
-        LOG_DEBUG() << "Strategy no changes strategy=" << id << " no notification sent";
       }
       if (opening) {
         state.erase("nearby_alerts");
