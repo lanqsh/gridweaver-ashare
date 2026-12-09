@@ -203,6 +203,12 @@ select {
 .row > span {
   flex: 1;
 }
+.order-buy {
+  color: #237a43;
+}
+.order-sell {
+  color: #c0392b;
+}
 .status {
   font-size: 0.88rem;
   color: #386051;

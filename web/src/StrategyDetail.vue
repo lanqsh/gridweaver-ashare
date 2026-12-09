@@ -109,7 +109,7 @@ function payload() {
     </div>
     <p v-if="!strategy.orders?.length">No open orders.</p>
     <div v-for="o in sortedOrders()" :key="`${o.side}-${o.level}`" class="row">
-      <strong>{{ sideName[o.side] }} {{ yuan(o.price) }} CNY</strong
+      <strong :class="`order-${o.side}`">{{ sideName[o.side] }} {{ yuan(o.price) }} CNY</strong
       ><span>Buy level {{ yuan(o.level) }} · {{ o.quantity }} shares</span
       ><button @click="edit(o)">Record fill</button>
     </div>
