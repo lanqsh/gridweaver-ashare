@@ -173,6 +173,7 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
 #endif
   std::string body = "Current price: " + FormatYuan(price) + " CNY\n";
   std::vector<const Json*> nearby;
+  std::vector<std::string> keys;
   for (const auto& order : state.at("orders")) {
     int target = order.at("price");
     auto side = order.at("side").get<std::string>();
@@ -180,7 +181,7 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
     auto key = side + std::to_string(target);
     if (gap > 0 && 100LL * gap <= target && !seen.contains(key)) {
       nearby.push_back(&order);
-      seen[key] = true;
+      keys.push_back(std::move(key));
     }
   }
   std::stable_sort(nearby.begin(), nearby.end(), [](const Json* left,
@@ -196,6 +197,9 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
     return;
   }
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+  for (const auto& key : keys) {
+    seen[key] = true;
+  }
   state["nearby_alerts"] = std::move(seen);
 #endif
 }
