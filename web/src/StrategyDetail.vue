@@ -22,7 +22,7 @@ const configName = {
 };
 const priceFields = ['lower', 'upper', 'step'];
 const sortedOrders = () =>
-  [...props.strategy.orders].sort((a, b) => a.price - b.price);
+  [...props.strategy.orders].sort((a, b) => b.price - a.price);
 let previousBody, requestId;
 async function edit(row, status = 'confirmed', existing = false) {
   previousBody = undefined;

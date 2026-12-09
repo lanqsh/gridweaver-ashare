@@ -32,7 +32,7 @@ static std::vector<const Json*> SortOrders(const Json& orders) {
   }
   std::stable_sort(sorted.begin(), sorted.end(), [](const Json* left,
                                                      const Json* right) {
-    return left->at("price").get<int>() < right->at("price").get<int>();
+    return left->at("price").get<int>() > right->at("price").get<int>();
   });
   return sorted;
 }
@@ -121,7 +121,7 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
     }
     std::stable_sort(previous_orders.begin(), previous_orders.end(),
                      [](const Json* left, const Json* right) {
-                       return left->at("price").get<int>() <
+                       return left->at("price").get<int>() >
                               right->at("price").get<int>();
                      });
     for (const auto* order : previous_orders) {
@@ -186,7 +186,7 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
   }
   std::stable_sort(nearby.begin(), nearby.end(), [](const Json* left,
                                                      const Json* right) {
-    return left->at("price").get<int>() < right->at("price").get<int>();
+    return left->at("price").get<int>() > right->at("price").get<int>();
   });
   for (const auto* order : nearby) {
     body += FormatOrder(*order) + "\n";
