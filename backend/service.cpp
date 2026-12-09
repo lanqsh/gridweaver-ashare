@@ -24,6 +24,19 @@ static std::string FormatOrder(const Json& order) {
          (qty % 100 ? " (odd lot; verify the tradable quantity)" : "");
 }
 
+static std::vector<const Json*> SortOrders(const Json& orders) {
+  std::vector<const Json*> sorted;
+  sorted.reserve(orders.size());
+  for (const auto& order : orders) {
+    sorted.push_back(&order);
+  }
+  std::stable_sort(sorted.begin(), sorted.end(), [](const Json* left,
+                                                     const Json* right) {
+    return left->at("price").get<int>() < right->at("price").get<int>();
+  });
+  return sorted;
+}
+
 Service::Service(const char* path) : database_(path) { LoadStrategies(); }
 
 Database& Service::database() { return database_; }
@@ -79,6 +92,9 @@ void Service::Save(std::int64_t id, const Json& state) {
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
                      const std::string& reason, bool opening) {
   std::string body;
+  if (!state.at("last_price").is_null()) {
+    body += "Current price: " + FormatYuan(state.at("last_price")) + " CNY\n";
+  }
   for (auto i = before.at("trades").size(); i < state.at("trades").size();
        ++i) {
     const auto& fill = state.at("trades").at(i);
@@ -96,42 +112,36 @@ void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
     }
   }
   if (!opening) {
+    std::vector<const Json*> previous_orders;
     for (const auto& old : before.at("orders")) {
       const auto& orders = state.at("orders");
       if (std::find(orders.begin(), orders.end(), old) == orders.end()) {
-        body += "Review previous order: " + FormatOrder(old) + "\n";
+        previous_orders.push_back(&old);
       }
+    }
+    std::stable_sort(previous_orders.begin(), previous_orders.end(),
+                     [](const Json* left, const Json* right) {
+                       return left->at("price").get<int>() <
+                              right->at("price").get<int>();
+                     });
+    for (const auto* order : previous_orders) {
+      body += "Review previous order: " + FormatOrder(*order) + "\n";
     }
   }
 
   const auto& orders = state.at("orders");
   if (opening) {
-    body +=
-        "Nearest orders to " + FormatYuan(state.at("last_price")) + " CNY:\n";
-    const Json* buy = nullptr;
-    const Json* sell = nullptr;
-    for (const auto& order : orders) {
-      if (order.at("side") == "buy") {
-        if (!buy || order.at("price") > buy->at("price")) {
-          buy = &order;
-        }
-      } else if (!sell || order.at("price") < sell->at("price")) {
-        sell = &order;
-      }
-    }
-    if (buy) {
-      body += FormatOrder(*buy) + "\n";
-    }
-    if (sell) {
-      body += FormatOrder(*sell) + "\n";
+    body += "Current recommendations:\n";
+    for (const auto* order : SortOrders(orders)) {
+      body += FormatOrder(*order) + "\n";
     }
   } else {
     body += "Current recommendations:\n";
-    for (const auto& order : orders) {
-      body += FormatOrder(order) + "\n";
+    for (const auto* order : SortOrders(orders)) {
+      body += FormatOrder(*order) + "\n";
     }
   }
-  if (orders.empty()) {
+  if (orders.empty() && opening) {
     body += "No open orders";
   }
 
@@ -161,18 +171,26 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
 #else
   auto seen = state.value("nearby_alerts", Json::object());
 #endif
-  std::string body;
+  std::string body = "Current price: " + FormatYuan(price) + " CNY\n";
+  std::vector<const Json*> nearby;
   for (const auto& order : state.at("orders")) {
     int target = order.at("price");
     auto side = order.at("side").get<std::string>();
     int gap = side == "buy" ? price - target : target - price;
     auto key = side + std::to_string(target);
     if (gap > 0 && 100LL * gap <= target && !seen.contains(key)) {
-      body += FormatOrder(order) + "\n";
+      nearby.push_back(&order);
       seen[key] = true;
     }
   }
-  if (body.empty() || !QueueNotification(uid, state, "Orders within 1%",
+  std::stable_sort(nearby.begin(), nearby.end(), [](const Json* left,
+                                                     const Json* right) {
+    return left->at("price").get<int>() < right->at("price").get<int>();
+  });
+  for (const auto* order : nearby) {
+    body += FormatOrder(*order) + "\n";
+  }
+  if (nearby.empty() || !QueueNotification(uid, state, "Orders within 1%",
                                          "Current price: " + FormatYuan(price) +
                                              " CNY\n" + body)) {
     return;
