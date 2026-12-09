@@ -191,9 +191,8 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
   for (const auto* order : nearby) {
     body += FormatOrder(*order) + "\n";
   }
-  if (nearby.empty() || !QueueNotification(uid, state, "Orders within 1%",
-                                         "Current price: " + FormatYuan(price) +
-                                             " CNY\n" + body)) {
+  if (nearby.empty() ||
+      !QueueNotification(uid, state, "Orders within 1%", body)) {
     return;
   }
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
