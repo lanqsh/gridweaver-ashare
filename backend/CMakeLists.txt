@@ -24,7 +24,7 @@ FetchContent_GetProperties(http)
 if(NOT http_POPULATED)
   FetchContent_Populate(http)
 endif()
-add_library(ashare_core STATIC db.cpp engine.cpp logger.cpp market.cpp service.cpp)
+add_library(ashare_core STATIC db.cpp db_manager.cpp engine.cpp logger.cpp market.cpp service.cpp)
 target_include_directories(ashare_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ashare_core PUBLIC SQLite::SQLite3 CURL::libcurl
   nlohmann_json::nlohmann_json Threads::Threads)
