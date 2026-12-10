@@ -37,22 +37,17 @@ static std::vector<const Json*> SortOrders(const Json& orders) {
   return sorted;
 }
 
-Service::Service(const char* path) : database_(path) { LoadStrategies(); }
+Service::Service(const char* path) : db_manager_(path) { LoadStrategies(); }
 
-Database& Service::database() { return database_; }
-
-std::mutex& Service::mutex() { return mutex_; }
+DbManager& Service::db_manager() { return db_manager_; }
 
 void Service::LoadStrategies() {
   std::lock_guard lock(mutex_);
   strategy_groups_.clear();
-  Query rows(database_, "SELECT id,doc FROM strategies");
-  while (rows.Next()) {
-    auto id = rows.Number(0);
-    auto symbol = Json::parse(rows.Text(1))
-                      .at("config")
-                      .at("symbol")
-                      .get<std::string>();
+  auto strategies = db_manager_.ListStrategies(-1);
+  for (const auto& strategy : strategies) {
+    auto id = strategy.at("id").get<std::int64_t>();
+    auto symbol = strategy.at("config").at("symbol").get<std::string>();
     strategy_groups_[symbol].push_back(id);
   }
   LOG_INFO() << "Loaded strategies: " << strategy_groups_.size() << " symbols, "
@@ -83,10 +78,7 @@ void Service::RemoveStrategy(std::int64_t id) {
 }
 
 void Service::Save(std::int64_t id, const Json& state) {
-  Query(database_, "UPDATE strategies SET doc=? WHERE id=?")
-      .Bind(1, state.dump())
-      .Bind(2, id)
-      .Next();
+  db_manager_.UpdateStrategy(id, state);
 }
 
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
@@ -155,14 +147,8 @@ bool Service::QueueNotification(std::int64_t uid, const Json& state,
                                 const std::string& body) {
   auto title =
       state.at("config").at("symbol").get<std::string>() + " · " + reason;
-  Query(database_,
-        "INSERT INTO outbox(uid,title,body) SELECT id,?,? FROM users WHERE "
-        "id=? AND bark<>''")
-      .Bind(1, title)
-      .Bind(2, body)
-      .Bind(3, uid)
-      .Next();
-  return sqlite3_changes(database_.handle()) != 0;
+  db_manager_.QueueNotification(uid, title, body);
+  return true;
 }
 
 void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
@@ -214,14 +200,12 @@ void Service::Tick(
   {
     std::lock_guard lock(mutex_);
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
-    if (Query(database_, "SELECT 1 FROM market_closures WHERE day=?")
-            .Bind(1, day)
-            .Next()) {
+    if (db_manager_.IsMarketClosed(day)) {
       return;
     }
 #endif
     groups = strategy_groups_;
-    Query(database_, "DELETE FROM quotes WHERE minute<?").Bind(1, day).Next();
+    db_manager_.DeleteOldQuotes(day);
   }
 
   LOG_INFO() << "Tick started minute=" << minute << " symbols=" << groups.size()
@@ -231,20 +215,13 @@ void Service::Tick(
   market::VolumeMonitor::Volumes volumes;
   std::map<std::string, market::Quote> quotes;
   for (const auto& [symbol, ids] : groups) {
-    {
-      std::lock_guard lock(mutex_);
-      Query(database_, "INSERT OR IGNORE INTO quotes VALUES(?,?)")
-          .Bind(1, symbol)
-          .Bind(2, minute)
-          .Next();
-      if (!sqlite3_changes(database_.handle())) {
-        LOG_DEBUG() << "Quote already processed symbol=" << symbol << " minute=" << minute
-                    << " strategies=" << ids.size();
-        continue;
-      }
-      LOG_DEBUG() << "Processing quote symbol=" << symbol << " minute=" << minute
+    if (db_manager_.QuoteExists(symbol, minute)) {
+      LOG_DEBUG() << "Quote already processed symbol=" << symbol << " minute=" << minute
                   << " strategies=" << ids.size();
+      continue;
     }
+    LOG_DEBUG() << "Processing quote symbol=" << symbol << " minute=" << minute
+                << " strategies=" << ids.size();
 
     try {
       auto quote = fetch(symbol, now);
@@ -265,10 +242,7 @@ void Service::Tick(
 
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
-    std::lock_guard lock(mutex_);
-    Query(database_, "INSERT OR IGNORE INTO market_closures(day) VALUES(?)")
-        .Bind(1, day)
-        .Next();
+    db_manager_.InsertMarketClosure(day);
     LOG_NOTICE()
         << "Market closed: unchanged volume across all monitored stocks";
     return;
@@ -289,17 +263,15 @@ void Service::Tick(
     int price = quote.open > 0 && now.substr(8, 4) < "0930" ? quote.open
                                                             : quote.price;
     for (auto id : groups.at(symbol)) {
-      Transaction tx(database_);
-      Query row(database_, "SELECT uid,doc,day FROM strategies WHERE id=?");
-      row.Bind(1, id);
-      if (!row.Next()) {
+      auto data = db_manager_.GetStrategyData(id);
+      if (data.id == 0) {
         continue;
       }
 
-      auto uid = row.Number(0);
-      auto state = Json::parse(row.Text(1));
+      auto uid = data.uid;
+      auto state = data.doc;
       auto before = state;
-      bool opening = row.Text(2) != day;
+      bool opening = data.day != day;
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
       if (!opening && now.substr(8, 4) < "0930") {
         continue;
@@ -360,13 +332,7 @@ void Service::Tick(
         pending_notifications.push_back({uid, {}, state, "", false, true, price});
       }
 
-      Query(database_, "UPDATE strategies SET doc=?,minute=?,day=? WHERE id=?")
-          .Bind(1, state.dump())
-          .Bind(2, minute)
-          .Bind(3, day)
-          .Bind(4, id)
-          .Next();
-      tx.Commit();
+      db_manager_.UpdateStrategyState(id, state, minute, day);
       if (filled) {
         LOG_NOTICE() << "Simulated fill strategy=" << id << " minute=" << minute;
       }
@@ -386,51 +352,28 @@ void Service::Tick(
 
 bool Service::Deliver(
     const std::function<void(std::string, std::string, std::string)>& send) {
-  std::int64_t id;
-  std::int64_t attempts;
-  std::string key;
-  std::string title;
-  std::string body;
-  {
-    std::lock_guard lock(mutex_);
-    Query row(database_,
-              "SELECT o.id,u.bark,o.title,o.body,o.attempts FROM outbox o "
-              "JOIN users u ON u.id=o.uid WHERE o.due<=unixepoch() AND NOT "
-              "EXISTS (SELECT 1 FROM outbox p WHERE p.uid=o.uid AND "
-              "p.id<o.id) ORDER BY o.id LIMIT 1");
-    if (!row.Next()) {
-      return false;
-    }
-    id = row.Number(0);
-    key = row.Text(1);
-    title = row.Text(2);
-    body = row.Text(3);
-    attempts = row.Number(4);
+  DbManager::NotificationTask task;
+  if (!db_manager_.GetPendingNotification(task)) {
+    return false;
   }
 
   try {
-    if (!key.empty()) {
-      send(key, title, body);
+    if (!task.key.empty()) {
+      send(task.key, task.title, task.body);
     }
   } catch (const std::exception&) {
-    const auto delay = 5LL << std::min<std::int64_t>(attempts, 9);
-    std::lock_guard lock(mutex_);
-    Query(database_,
-          "UPDATE outbox SET attempts=attempts+1,due=unixepoch()+? WHERE id=?")
-        .Bind(1, delay)
-        .Bind(2, id)
-        .Next();
-    LOG_WARNING() << "Bark delivery failed id=" << id << " attempt=" << attempts + 1
+    const auto delay = 5LL << std::min<std::int64_t>(task.attempts, 9);
+    db_manager_.RetryNotification(task.id, delay);
+    LOG_WARNING() << "Bark delivery failed id=" << task.id << " attempt=" << task.attempts + 1
                   << " retry_seconds=" << delay;
     return true;
   }
 
-  std::lock_guard lock(mutex_);
-  Query(database_, "DELETE FROM outbox WHERE id=?").Bind(1, id).Next();
-  if (!key.empty()) {
-    LOG_DEBUG() << "[BARK] Outbox item processed id=" << id;
+  db_manager_.DeleteNotification(task.id);
+  if (!task.key.empty()) {
+    LOG_DEBUG() << "[BARK] Outbox item processed id=" << task.id;
   } else {
-    LOG_DEBUG() << "[BARK] Notification skipped (no key) id=" << id;
+    LOG_DEBUG() << "[BARK] Notification skipped (no key) id=" << task.id;
   }
   return true;
 }

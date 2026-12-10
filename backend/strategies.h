@@ -16,5 +16,5 @@ class Strategies {
 
  private:
   Service& service;
-  Database& db;
+  DbManager& db_manager;
 };
