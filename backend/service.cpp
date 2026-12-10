@@ -274,6 +274,17 @@ void Service::Tick(
     return;
   }
 #endif
+  struct PendingNotification {
+    std::int64_t uid;
+    Json before;
+    Json state;
+    std::string reason;
+    bool opening;
+    bool notify_nearby;
+    int price;
+  };
+  std::vector<PendingNotification> pending_notifications;
+
   for (const auto& [symbol, quote] : quotes) {
     int price = quote.open > 0 && now.substr(8, 4) < "0930" ? quote.open
                                                             : quote.price;
@@ -336,16 +347,17 @@ void Service::Tick(
                  << " trades=" << state.at("trades").size() << " blocked=" << state.at("blocked").size();
 
       if (opening || filled) {
-        Notify(uid, before, state,
-               opening && filled ? "Opening orders and simulated fills"
-               : filled          ? "Simulated fill"
-                                 : "Opening orders",
-               opening);
+        pending_notifications.push_back({
+            uid, before, state,
+            opening && filled ? "Opening orders and simulated fills"
+            : filled          ? "Simulated fill"
+                              : "Opening orders",
+            opening, false, price});
       }
       if (opening) {
         state.erase("nearby_alerts");
       } else {
-        NotifyNearby(uid, state, price);
+        pending_notifications.push_back({uid, {}, state, "", false, true, price});
       }
 
       Query(database_, "UPDATE strategies SET doc=?,minute=?,day=? WHERE id=?")
@@ -358,6 +370,14 @@ void Service::Tick(
       if (filled) {
         LOG_NOTICE() << "Simulated fill strategy=" << id << " minute=" << minute;
       }
+    }
+  }
+
+  for (auto& notif : pending_notifications) {
+    if (notif.notify_nearby) {
+      NotifyNearby(notif.uid, notif.state, notif.price);
+    } else {
+      Notify(notif.uid, notif.before, notif.state, notif.reason, notif.opening);
     }
   }
 
