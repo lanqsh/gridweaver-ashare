@@ -18,7 +18,7 @@ Json ReadInput(const Request& request);
 
 class EncryptedApi {
  public:
-  explicit EncryptedApi(std::mutex& mutex);
+  EncryptedApi();
 
   void Configure(httplib::Server& http);
 
@@ -28,6 +28,6 @@ class EncryptedApi {
                                 std::function<void(const Request&)> after = {});
 
  private:
-  std::mutex& mutex_;
+  std::mutex mutex_;
   wire::KeyPair server_key;
 };

@@ -20,7 +20,7 @@ int main() {
     Accounts accounts(service.db_manager().database(), settings.bark_server_url);
     accounts.EnsureAdmin(settings.default_password);
     Strategies strategies(service);
-    EncryptedApi api(service.mutex());
+    EncryptedApi api;
 
     httplib::Server http;
     api.Configure(http);

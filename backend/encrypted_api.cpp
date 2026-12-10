@@ -21,7 +21,7 @@ Json ReadInput(const Request& request) {
   return body;
 }
 
-EncryptedApi::EncryptedApi(std::mutex& mutex) : mutex_(mutex) {}
+EncryptedApi::EncryptedApi() {}
 
 void EncryptedApi::Configure(httplib::Server& http) {
   http.set_payload_max_length(131072);
