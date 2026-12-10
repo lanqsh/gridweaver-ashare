@@ -77,10 +77,6 @@ void Service::RemoveStrategy(std::int64_t id) {
   }
 }
 
-void Service::Save(std::int64_t id, const Json& state) {
-  db_manager_.UpdateStrategy(id, state);
-}
-
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
                      const std::string& reason, bool opening) {
   std::string body;
