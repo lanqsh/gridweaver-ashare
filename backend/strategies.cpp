@@ -45,23 +45,30 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
              << " new_lower=" << input.at("lower") << " new_upper=" << input.at("upper")
              << " new_step=" << input.at("step") << " new_quantity=" << input.at("quantity")
              << " new_levels=" << input.at("levels");
-  Transaction tx(db);
-  Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
-  row.Bind(1, sid).Bind(2, uid);
-  if (!row.Next()) {
-    throw HttpError(404, "Strategy not found.");
+  std::int64_t id;
+  Json strategy;
+  Json before;
+  bool orders_changed;
+  {
+    Transaction tx(db);
+    Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
+    row.Bind(1, sid).Bind(2, uid);
+    if (!row.Next()) {
+      throw HttpError(404, "Strategy not found.");
+    }
+    id = row.Number(0);
+    strategy = Json::parse(row.Text(1));
+    before = strategy;
+    LOG_DEBUG() << "Strategy before update id=" << id << " confirmed=" << before.at("confirmed")
+                << " estimated=" << before.at("estimated") << " orders=" << before.at("orders").size();
+    ash::UpdateConfig(strategy, input);
+    service.Save(id, strategy);
+    orders_changed = before.at("orders") != strategy.at("orders");
+    tx.Commit();
   }
-  auto id = row.Number(0);
-  auto strategy = Json::parse(row.Text(1));
-  auto before = strategy;
-  LOG_DEBUG() << "Strategy before update id=" << id << " confirmed=" << before.at("confirmed")
-              << " estimated=" << before.at("estimated") << " orders=" << before.at("orders").size();
-  ash::UpdateConfig(strategy, input);
-  service.Save(id, strategy);
-  if (before.at("orders") != strategy.at("orders")) {
+  if (orders_changed) {
     service.Notify(uid, before, strategy, "Grid parameters updated");
   }
-  tx.Commit();
   LOG_NOTICE() << "Strategy updated successfully id=" << id << " uid=" << uid
                << " orders=" << strategy.at("orders").size() << " version=" << strategy.at("version");
   strategy["id"] = id;
@@ -70,17 +77,20 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
 
 void Strategies::Delete(int uid, const std::string& sid) {
   LOG_INFO() << "Deleting strategy id=" << sid << " uid=" << uid;
-  Transaction tx(db);
-  Query row(db, "SELECT id FROM strategies WHERE id=? AND uid=?");
-  row.Bind(1, sid).Bind(2, uid);
-  if (!row.Next()) {
-    throw HttpError(404, "Strategy not found.");
+  std::int64_t id;
+  {
+    Transaction tx(db);
+    Query row(db, "SELECT id FROM strategies WHERE id=? AND uid=?");
+    row.Bind(1, sid).Bind(2, uid);
+    if (!row.Next()) {
+      throw HttpError(404, "Strategy not found.");
+    }
+    id = row.Number(0);
+    Query(db, "DELETE FROM strategies WHERE id=?").Bind(1, id).Next();
+    Query(db, "DELETE FROM requests WHERE sid=?").Bind(1, id).Next();
+    tx.Commit();
   }
-  auto id = row.Number(0);
-  Query(db, "DELETE FROM strategies WHERE id=?").Bind(1, id).Next();
-  Query(db, "DELETE FROM requests WHERE sid=?").Bind(1, id).Next();
   service.RemoveStrategy(id);
-  tx.Commit();
   LOG_NOTICE() << "Strategy deleted successfully id=" << id << " uid=" << uid;
 }
 
@@ -93,60 +103,70 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
              << " side=" << input.at("side") << " status=" << input.at("status")
              << " price=" << input.at("price") << " quantity=" << input.at("quantity")
              << " level=" << input.at("level") << " request_id=" << nonce;
-  Transaction tx(db);
-  Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
-  row.Bind(1, sid).Bind(2, uid);
-  if (!row.Next()) {
-    throw HttpError(404, "Strategy not found.");
-  }
-  auto id = row.Number(0);
-  auto strategy = Json::parse(row.Text(1));
-  ash::UpgradeStrategy(strategy);
-
-  Query previous_request(
-      db, "SELECT payload FROM requests WHERE sid=? AND nonce=?");
-  previous_request.Bind(1, id).Bind(2, nonce);
-  const bool replay = previous_request.Next();
-  if (replay) {
-    if (previous_request.Text(0) != input.dump()) {
-      throw HttpError(409, "Request ID already used for a different trade.");
+  std::int64_t id;
+  Json strategy;
+  Json before;
+  bool replay;
+  bool should_notify = false;
+  {
+    Transaction tx(db);
+    Query row(db, "SELECT id,doc FROM strategies WHERE id=? AND uid=?");
+    row.Bind(1, sid).Bind(2, uid);
+    if (!row.Next()) {
+      throw HttpError(404, "Strategy not found.");
     }
-    LOG_WARNING() << "Trade request replay detected strategy=" << id << " request_id=" << nonce;
-  } else {
-    if (input.contains("expected_status")) {
-      const auto& trades = strategy.at("trades");
-      auto pending = std::find_if(
-          trades.begin(), trades.end(),
-          [&](const Json& trade) { return trade.at("id") == input.at("id"); });
-      if (input.at("expected_status") != "simulated" ||
-          pending == trades.end() || pending->at("status") != "simulated") {
-        throw HttpError(409, "This fill is no longer awaiting confirmation.");
+    id = row.Number(0);
+    strategy = Json::parse(row.Text(1));
+    ash::UpgradeStrategy(strategy);
+
+    Query previous_request(
+        db, "SELECT payload FROM requests WHERE sid=? AND nonce=?");
+    previous_request.Bind(1, id).Bind(2, nonce);
+    replay = previous_request.Next();
+    if (replay) {
+      if (previous_request.Text(0) != input.dump()) {
+        throw HttpError(409, "Request ID already used for a different trade.");
       }
-      LOG_DEBUG() << "Confirming simulated trade id=" << input.at("id") << " strategy=" << id;
-    }
-    Query(db, "INSERT INTO requests VALUES(?,?,?)")
-        .Bind(1, id)
-        .Bind(2, nonce)
-        .Bind(3, input.dump())
-        .Next();
+      LOG_WARNING() << "Trade request replay detected strategy=" << id << " request_id=" << nonce;
+    } else {
+      if (input.contains("expected_status")) {
+        const auto& trades = strategy.at("trades");
+        auto pending = std::find_if(
+            trades.begin(), trades.end(),
+            [&](const Json& trade) { return trade.at("id") == input.at("id"); });
+        if (input.at("expected_status") != "simulated" ||
+            pending == trades.end() || pending->at("status") != "simulated") {
+          throw HttpError(409, "This fill is no longer awaiting confirmation.");
+        }
+        LOG_DEBUG() << "Confirming simulated trade id=" << input.at("id") << " strategy=" << id;
+      }
+      Query(db, "INSERT INTO requests VALUES(?,?,?)")
+          .Bind(1, id)
+          .Bind(2, nonce)
+          .Bind(3, input.dump())
+          .Next();
 
-    auto before = strategy;
-    LOG_DEBUG() << "Strategy before trade strategy=" << id << " confirmed=" << before.at("confirmed")
-                << " estimated=" << before.at("estimated") << " trades=" << before.at("trades").size();
-    if (!input.contains("time") && !input.contains("id")) {
-      input["time"] = market::ShanghaiTimestamp();
+      before = strategy;
+      LOG_DEBUG() << "Strategy before trade strategy=" << id << " confirmed=" << before.at("confirmed")
+                  << " estimated=" << before.at("estimated") << " trades=" << before.at("trades").size();
+      if (!input.contains("time") && !input.contains("id")) {
+        input["time"] = market::ShanghaiTimestamp();
+      }
+      ash::CorrectTrade(strategy, input);
+      service.Save(id, strategy);
+      LOG_INFO() << "Strategy after trade strategy=" << id << " confirmed=" << strategy.at("confirmed")
+                 << " estimated=" << strategy.at("estimated") << " trades=" << strategy.at("trades").size()
+                 << " orders=" << strategy.at("orders").size();
+      if (!input.contains("id") || before.at("orders") != strategy.at("orders") ||
+          before.at("estimated") != strategy.at("estimated")) {
+        should_notify = true;
+      }
     }
-    ash::CorrectTrade(strategy, input);
-    service.Save(id, strategy);
-    LOG_INFO() << "Strategy after trade strategy=" << id << " confirmed=" << strategy.at("confirmed")
-               << " estimated=" << strategy.at("estimated") << " trades=" << strategy.at("trades").size()
-               << " orders=" << strategy.at("orders").size();
-    if (!input.contains("id") || before.at("orders") != strategy.at("orders") ||
-        before.at("estimated") != strategy.at("estimated")) {
-      service.Notify(uid, before, strategy, "Trade record updated");
-    }
+    tx.Commit();
   }
-  tx.Commit();
+  if (should_notify) {
+    service.Notify(uid, before, strategy, "Trade record updated");
+  }
   if (replay) {
     LOG_DEBUG() << "Trade request replayed strategy=" << id << " uid=" << uid << " request_id=" << nonce;
   } else {
