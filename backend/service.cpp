@@ -59,17 +59,13 @@ void Service::LoadStrategies() {
 }
 
 void Service::AddStrategy(std::int64_t id, const std::string& symbol) {
-  LOG_DEBUG() << "[LOCK] Service::AddStrategy acquiring mutex id=" << id << " symbol=" << symbol;
   std::lock_guard lock(mutex_);
-  LOG_DEBUG() << "[LOCK] Service::AddStrategy mutex acquired id=" << id;
   strategy_groups_[symbol].push_back(id);
-  LOG_DEBUG() << "[LOCK] Service::AddStrategy releasing mutex id=" << id;
+  LOG_DEBUG() << "Strategy added to cache strategy=" << id << " symbol=" << symbol;
 }
 
 void Service::RemoveStrategy(std::int64_t id) {
-  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy acquiring mutex id=" << id;
   std::lock_guard lock(mutex_);
-  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy mutex acquired id=" << id;
   for (auto& [symbol, ids] : strategy_groups_) {
     auto it = std::find(ids.begin(), ids.end(), id);
     if (it != ids.end()) {
@@ -78,11 +74,9 @@ void Service::RemoveStrategy(std::int64_t id) {
       if (ids.empty()) {
         strategy_groups_.erase(symbol);
       }
-      LOG_DEBUG() << "[LOCK] Service::RemoveStrategy releasing mutex id=" << id;
       return;
     }
   }
-  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy releasing mutex (not found) id=" << id;
 }
 
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
@@ -204,21 +198,14 @@ void Service::Tick(
   std::map<std::string, std::vector<std::int64_t>> groups;
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   if (db_manager_.IsMarketClosed(day)) {
-    LOG_DEBUG() << "[TICK] Market closed, returning";
     return;
   }
 #endif
-  LOG_DEBUG() << "[LOCK] Service::Tick acquiring Service mutex";
   {
     std::lock_guard lock(mutex_);
-    LOG_DEBUG() << "[LOCK] Service::Tick Service mutex acquired";
     groups = strategy_groups_;
-    LOG_DEBUG() << "[LOCK] Service::Tick releasing Service mutex";
   }
-  LOG_DEBUG() << "[LOCK] Service::Tick Service mutex released";
-  LOG_DEBUG() << "[TICK] Calling db_manager_.DeleteOldQuotes";
   db_manager_.DeleteOldQuotes(day);
-  LOG_DEBUG() << "[TICK] DeleteOldQuotes returned";
 
   LOG_INFO() << "Tick started minute=" << minute << " symbols=" << groups.size()
              << " total_strategies=" << std::accumulate(groups.begin(), groups.end(), 0,
@@ -226,9 +213,7 @@ void Service::Tick(
 
   market::VolumeMonitor::Volumes volumes;
   std::map<std::string, market::Quote> quotes;
-  LOG_DEBUG() << "[TICK] Processing quotes for " << groups.size() << " symbols";
   for (const auto& [symbol, ids] : groups) {
-    LOG_DEBUG() << "[TICK] Checking quote for symbol=" << symbol;
     if (db_manager_.QuoteExists(symbol, minute)) {
       LOG_DEBUG() << "Quote already processed symbol=" << symbol << " minute=" << minute
                   << " strategies=" << ids.size();
@@ -237,10 +222,8 @@ void Service::Tick(
     LOG_DEBUG() << "Processing quote symbol=" << symbol << " minute=" << minute
                 << " strategies=" << ids.size();
 
-    LOG_DEBUG() << "[TICK] Fetching quote from market symbol=" << symbol;
     try {
       auto quote = fetch(symbol, now);
-      LOG_DEBUG() << "[TICK] Quote fetched symbol=" << symbol << " price=" << quote.price;
       volumes.emplace(symbol, quote.volume);
       if (quote.rejection.empty()) {
         quotes.emplace(symbol, quote);
@@ -255,19 +238,15 @@ void Service::Tick(
                     << " error=" << e.what();
     }
   }
-  LOG_DEBUG() << "[TICK] All quotes processed, checking market closure";
-  LOG_DEBUG() << "[TICK] All quotes processed, checking market closure";
 
 #ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   if (volume_monitor_.IsClosed(now, volumes, groups.size())) {
-    LOG_DEBUG() << "[TICK] Market detected as closed";
     db_manager_.InsertMarketClosure(day);
     LOG_NOTICE()
         << "Market closed: unchanged volume across all monitored stocks";
     return;
   }
 #endif
-  LOG_DEBUG() << "[TICK] Market open, processing strategies";
   struct PendingNotification {
     std::int64_t uid;
     Json before;
@@ -279,15 +258,11 @@ void Service::Tick(
   };
   std::vector<PendingNotification> pending_notifications;
 
-  LOG_DEBUG() << "[TICK] Processing " << quotes.size() << " accepted quotes";
   for (const auto& [symbol, quote] : quotes) {
-    LOG_DEBUG() << "[TICK] Processing strategies for symbol=" << symbol;
     int price = quote.open > 0 && now.substr(8, 4) < "0930" ? quote.open
                                                             : quote.price;
     for (auto id : groups.at(symbol)) {
-      LOG_DEBUG() << "[TICK] Getting strategy data id=" << id;
       auto data = db_manager_.GetStrategyData(id);
-      LOG_DEBUG() << "[TICK] Got strategy data id=" << id;
       if (data.id == 0) {
         continue;
       }
@@ -356,16 +331,13 @@ void Service::Tick(
         pending_notifications.push_back({uid, {}, state, "", false, true, price});
       }
 
-      LOG_DEBUG() << "[TICK] Updating strategy state id=" << id;
       db_manager_.UpdateStrategyState(id, state, minute, day);
-      LOG_DEBUG() << "[TICK] Strategy state updated id=" << id;
       if (filled) {
         LOG_NOTICE() << "Simulated fill strategy=" << id << " minute=" << minute;
       }
     }
   }
 
-  LOG_DEBUG() << "[TICK] Processing " << pending_notifications.size() << " pending notifications";
   for (auto& notif : pending_notifications) {
     if (notif.notify_nearby) {
       NotifyNearby(notif.uid, notif.state, notif.price);
@@ -375,7 +347,6 @@ void Service::Tick(
   }
 
   first_tick = false;
-  LOG_DEBUG() << "[TICK] Tick completed";
 }
 
 bool Service::Deliver(
