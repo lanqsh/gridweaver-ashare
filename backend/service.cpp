@@ -195,16 +195,16 @@ void Service::Tick(
   static bool first_tick = true;
 
   std::map<std::string, std::vector<std::int64_t>> groups;
+#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
+  if (db_manager_.IsMarketClosed(day)) {
+    return;
+  }
+#endif
   {
     std::lock_guard lock(mutex_);
-#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
-    if (db_manager_.IsMarketClosed(day)) {
-      return;
-    }
-#endif
     groups = strategy_groups_;
-    db_manager_.DeleteOldQuotes(day);
   }
+  db_manager_.DeleteOldQuotes(day);
 
   LOG_INFO() << "Tick started minute=" << minute << " symbols=" << groups.size()
              << " total_strategies=" << std::accumulate(groups.begin(), groups.end(), 0,
