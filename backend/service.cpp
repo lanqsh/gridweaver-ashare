@@ -59,13 +59,17 @@ void Service::LoadStrategies() {
 }
 
 void Service::AddStrategy(std::int64_t id, const std::string& symbol) {
+  LOG_DEBUG() << "[LOCK] Service::AddStrategy acquiring mutex id=" << id << " symbol=" << symbol;
   std::lock_guard lock(mutex_);
+  LOG_DEBUG() << "[LOCK] Service::AddStrategy mutex acquired id=" << id;
   strategy_groups_[symbol].push_back(id);
-  LOG_DEBUG() << "Strategy added to cache strategy=" << id << " symbol=" << symbol;
+  LOG_DEBUG() << "[LOCK] Service::AddStrategy releasing mutex id=" << id;
 }
 
 void Service::RemoveStrategy(std::int64_t id) {
+  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy acquiring mutex id=" << id;
   std::lock_guard lock(mutex_);
+  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy mutex acquired id=" << id;
   for (auto& [symbol, ids] : strategy_groups_) {
     auto it = std::find(ids.begin(), ids.end(), id);
     if (it != ids.end()) {
@@ -74,9 +78,11 @@ void Service::RemoveStrategy(std::int64_t id) {
       if (ids.empty()) {
         strategy_groups_.erase(symbol);
       }
+      LOG_DEBUG() << "[LOCK] Service::RemoveStrategy releasing mutex id=" << id;
       return;
     }
   }
+  LOG_DEBUG() << "[LOCK] Service::RemoveStrategy releasing mutex (not found) id=" << id;
 }
 
 void Service::Notify(std::int64_t uid, const Json& before, const Json& state,
@@ -200,10 +206,14 @@ void Service::Tick(
     return;
   }
 #endif
+  LOG_DEBUG() << "[LOCK] Service::Tick acquiring Service mutex";
   {
     std::lock_guard lock(mutex_);
+    LOG_DEBUG() << "[LOCK] Service::Tick Service mutex acquired";
     groups = strategy_groups_;
+    LOG_DEBUG() << "[LOCK] Service::Tick releasing Service mutex";
   }
+  LOG_DEBUG() << "[LOCK] Service::Tick Service mutex released";
   db_manager_.DeleteOldQuotes(day);
 
   LOG_INFO() << "Tick started minute=" << minute << " symbols=" << groups.size()

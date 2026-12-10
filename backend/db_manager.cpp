@@ -5,12 +5,16 @@
 DbManager::DbManager(const char* path) : database_(path) {}
 
 std::int64_t DbManager::CreateStrategy(int uid, const Json& strategy) {
+  LOG_DEBUG() << "[LOCK] DbManager::CreateStrategy acquiring mutex uid=" << uid;
   std::lock_guard lock(mutex_);
+  LOG_DEBUG() << "[LOCK] DbManager::CreateStrategy mutex acquired uid=" << uid;
   Query(database_, "INSERT INTO strategies(uid,doc) VALUES(?,?)")
       .Bind(1, uid)
       .Bind(2, strategy.dump())
       .Next();
-  return sqlite3_last_insert_rowid(database_.handle());
+  auto id = sqlite3_last_insert_rowid(database_.handle());
+  LOG_DEBUG() << "[LOCK] DbManager::CreateStrategy releasing mutex id=" << id;
+  return id;
 }
 
 Json DbManager::GetStrategy(std::int64_t id, int uid) {
@@ -40,24 +44,31 @@ std::vector<Json> DbManager::ListStrategies(int uid) {
 }
 
 void DbManager::UpdateStrategy(std::int64_t id, const Json& strategy) {
+  LOG_DEBUG() << "[LOCK] DbManager::UpdateStrategy acquiring mutex id=" << id;
   std::lock_guard lock(mutex_);
+  LOG_DEBUG() << "[LOCK] DbManager::UpdateStrategy mutex acquired id=" << id;
   Query(database_, "UPDATE strategies SET doc=? WHERE id=?")
       .Bind(1, strategy.dump())
       .Bind(2, id)
       .Next();
+  LOG_DEBUG() << "[LOCK] DbManager::UpdateStrategy releasing mutex id=" << id;
 }
 
 void DbManager::DeleteStrategy(std::int64_t id, int uid) {
+  LOG_DEBUG() << "[LOCK] DbManager::DeleteStrategy acquiring mutex id=" << id << " uid=" << uid;
   std::lock_guard lock(mutex_);
+  LOG_DEBUG() << "[LOCK] DbManager::DeleteStrategy mutex acquired id=" << id;
   Transaction tx(database_);
   Query row(database_, "SELECT id FROM strategies WHERE id=? AND uid=?");
   row.Bind(1, id).Bind(2, uid);
   if (!row.Next()) {
+    LOG_DEBUG() << "[LOCK] DbManager::DeleteStrategy releasing mutex (not found) id=" << id;
     throw std::runtime_error("Strategy not found");
   }
   Query(database_, "DELETE FROM strategies WHERE id=?").Bind(1, id).Next();
   Query(database_, "DELETE FROM requests WHERE sid=?").Bind(1, id).Next();
   tx.Commit();
+  LOG_DEBUG() << "[LOCK] DbManager::DeleteStrategy releasing mutex id=" << id;
 }
 
 void DbManager::InsertRequest(std::int64_t sid, const std::string& nonce,

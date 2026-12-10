@@ -22,10 +22,14 @@ Json Strategies::Create(int uid, const Json& input) {
              << " step=" << input.at("step") << " quantity=" << input.at("quantity")
              << " levels=" << input.at("levels") << " initial=" << input.at("initial");
   auto strategy = ash::CreateStrategy(input);
+  LOG_DEBUG() << "[CALL] Strategies::Create calling db_manager.CreateStrategy";
   auto id = db_manager.CreateStrategy(uid, strategy);
+  LOG_DEBUG() << "[CALL] Strategies::Create db_manager.CreateStrategy returned id=" << id;
   strategy["id"] = id;
   auto symbol = strategy.at("config").at("symbol").get<std::string>();
+  LOG_DEBUG() << "[CALL] Strategies::Create calling service.AddStrategy id=" << id;
   service.AddStrategy(id, symbol);
+  LOG_DEBUG() << "[CALL] Strategies::Create service.AddStrategy returned";
   LOG_NOTICE() << "Strategy created successfully id=" << id << " uid=" << uid
                << " symbol=" << symbol << " orders=" << strategy.at("orders").size();
   return strategy;
@@ -66,12 +70,16 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
 void Strategies::Delete(int uid, const std::string& sid) {
   LOG_INFO() << "Deleting strategy id=" << sid << " uid=" << uid;
   std::int64_t id = std::stoll(sid);
+  LOG_DEBUG() << "[CALL] Strategies::Delete calling db_manager.DeleteStrategy id=" << id;
   try {
     db_manager.DeleteStrategy(id, uid);
   } catch (const std::runtime_error&) {
+    LOG_DEBUG() << "[CALL] Strategies::Delete db_manager.DeleteStrategy threw not found";
     throw HttpError(404, "Strategy not found.");
   }
+  LOG_DEBUG() << "[CALL] Strategies::Delete db_manager.DeleteStrategy returned, calling service.RemoveStrategy";
   service.RemoveStrategy(id);
+  LOG_DEBUG() << "[CALL] Strategies::Delete service.RemoveStrategy returned";
   LOG_NOTICE() << "Strategy deleted successfully id=" << id << " uid=" << uid;
 }
 
