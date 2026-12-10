@@ -278,7 +278,6 @@ void Service::Tick(
     int price = quote.open > 0 && now.substr(8, 4) < "0930" ? quote.open
                                                             : quote.price;
     for (auto id : groups.at(symbol)) {
-      std::lock_guard lock(mutex_);
       Transaction tx(database_);
       Query row(database_, "SELECT uid,doc,day FROM strategies WHERE id=?");
       row.Bind(1, id);
