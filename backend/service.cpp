@@ -44,9 +44,9 @@ DbManager& Service::db_manager() { return db_manager_; }
 std::mutex& Service::mutex() { return mutex_; }
 
 void Service::LoadStrategies() {
+  auto strategies = db_manager_.ListStrategies(-1);
   std::lock_guard lock(mutex_);
   strategy_groups_.clear();
-  auto strategies = db_manager_.ListStrategies(-1);
   for (const auto& strategy : strategies) {
     auto id = strategy.at("id").get<std::int64_t>();
     auto symbol = strategy.at("config").at("symbol").get<std::string>();
