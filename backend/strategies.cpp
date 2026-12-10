@@ -62,7 +62,10 @@ Json Strategies::Update(int uid, const std::string& sid, const Json& input) {
     LOG_DEBUG() << "Strategy before update id=" << id << " confirmed=" << before.at("confirmed")
                 << " estimated=" << before.at("estimated") << " orders=" << before.at("orders").size();
     ash::UpdateConfig(strategy, input);
-    service.Save(id, strategy);
+    Query(db, "UPDATE strategies SET doc=? WHERE id=?")
+        .Bind(1, strategy.dump())
+        .Bind(2, id)
+        .Next();
     orders_changed = before.at("orders") != strategy.at("orders");
     tx.Commit();
   }
@@ -153,7 +156,10 @@ Json Strategies::RecordTrade(int uid, const std::string& sid, Json input) {
         input["time"] = market::ShanghaiTimestamp();
       }
       ash::CorrectTrade(strategy, input);
-      service.Save(id, strategy);
+      Query(db, "UPDATE strategies SET doc=? WHERE id=?")
+          .Bind(1, strategy.dump())
+          .Bind(2, id)
+          .Next();
       LOG_INFO() << "Strategy after trade strategy=" << id << " confirmed=" << strategy.at("confirmed")
                  << " estimated=" << strategy.at("estimated") << " trades=" << strategy.at("trades").size()
                  << " orders=" << strategy.at("orders").size();
