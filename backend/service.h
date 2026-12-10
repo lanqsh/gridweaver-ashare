@@ -19,6 +19,8 @@ class Service {
 
   DbManager& db_manager();
 
+  std::mutex& mutex();
+
   void Notify(std::int64_t uid, const Json& before, const Json& state,
               const std::string& reason, bool opening = false);
 

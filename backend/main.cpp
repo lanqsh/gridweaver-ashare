@@ -17,7 +17,7 @@ int main() {
     }
 
     Service service(settings.database_path.c_str());
-    Accounts accounts(service.database(), settings.bark_server_url);
+    Accounts accounts(service.db_manager().database(), settings.bark_server_url);
     accounts.EnsureAdmin(settings.default_password);
     Strategies strategies(service);
     EncryptedApi api(service.mutex());

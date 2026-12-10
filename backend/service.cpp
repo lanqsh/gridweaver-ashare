@@ -41,6 +41,8 @@ Service::Service(const char* path) : db_manager_(path) { LoadStrategies(); }
 
 DbManager& Service::db_manager() { return db_manager_; }
 
+std::mutex& Service::mutex() { return mutex_; }
+
 void Service::LoadStrategies() {
   std::lock_guard lock(mutex_);
   strategy_groups_.clear();
