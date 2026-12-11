@@ -243,6 +243,7 @@ void Service::Tick(
 #endif
   struct PendingNotification {
     std::int64_t uid;
+    std::int64_t strategy_id;
     Json before;
     Json state;
     std::string reason;
@@ -313,7 +314,7 @@ void Service::Tick(
 
       if (opening || filled) {
         pending_notifications.push_back({
-            uid, before, state,
+            uid, id, before, state,
             opening && filled ? "Opening orders and simulated fills"
             : filled          ? "Simulated fill"
                               : "Opening orders",
@@ -322,7 +323,7 @@ void Service::Tick(
       if (opening) {
         state.erase("nearby_alerts");
       } else {
-        pending_notifications.push_back({uid, {}, state, "", false, true, price});
+        pending_notifications.push_back({uid, id, {}, state, "", false, true, price});
       }
 
       db_manager_.UpdateStrategyState(id, state, minute, day);
@@ -335,6 +336,7 @@ void Service::Tick(
   for (auto& notif : pending_notifications) {
     if (notif.notify_nearby) {
       NotifyNearby(notif.uid, notif.state, notif.price);
+      db_manager_.UpdateStrategyState(notif.strategy_id, notif.state, minute, day);
     } else {
       Notify(notif.uid, notif.before, notif.state, notif.reason, notif.opening);
     }
