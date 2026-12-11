@@ -150,11 +150,7 @@ bool Service::QueueNotification(std::int64_t uid, const Json& state,
 }
 
 void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
-#ifdef GRIDWEAVER_ASHARE_MARKET_TEST
-  auto seen = Json::object();
-#else
   auto seen = state.value("nearby_alerts", Json::object());
-#endif
   std::string body = "Current price: " + FormatYuan(price) + " CNY\n";
   std::vector<const Json*> nearby;
   std::vector<std::string> keys;
@@ -179,12 +175,10 @@ void Service::NotifyNearby(std::int64_t uid, Json& state, int price) {
       !QueueNotification(uid, state, "Orders within 1%", body)) {
     return;
   }
-#ifndef GRIDWEAVER_ASHARE_MARKET_TEST
   for (const auto& key : keys) {
     seen[key] = true;
   }
   state["nearby_alerts"] = std::move(seen);
-#endif
 }
 
 void Service::Tick(
