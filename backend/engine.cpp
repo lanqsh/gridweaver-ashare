@@ -300,6 +300,8 @@ static void FillOrders(Json& strategy, int cents, const std::string& time,
   int simulated_fills = 0;
   int skipped_not_touched = 0;
   int skipped_blocked = 0;
+  int skipped_duplicate = 0;
+  auto& trades = strategy.at("trades");
   for (auto order : strategy.at("orders")) {
     if (!auction && !IsTouched(order, cents)) {
       skipped_not_touched++;
@@ -316,7 +318,20 @@ static void FillOrders(Json& strategy, int cents, const std::string& time,
       continue;
     }
 
-    order["id"] = std::to_string(strategy.at("trades").size() + 1);
+    bool duplicate = std::any_of(trades.begin(), trades.end(), [&](const Json& trade) {
+      return trade.at("status") == "simulated" &&
+             trade.at("side") == order.at("side") &&
+             trade.at("level") == order.at("level");
+    });
+    if (duplicate) {
+      skipped_duplicate++;
+      LOG_DEBUG() << "ApplyQuote order duplicate side=" << order.at("side")
+                  << " level=" << order.at("level")
+                  << " price=" << order.at("price");
+      continue;
+    }
+
+    order["id"] = std::to_string(trades.size() + 1);
     order["time"] = time;
     order["status"] = "simulated";
     order["version"] = version;
@@ -329,12 +344,12 @@ static void FillOrders(Json& strategy, int cents, const std::string& time,
                << " price_cents=" << order.at("price").get<int>()
                << " quantity=" << order.at("quantity").get<int>()
                << " level=" << order.at("level").get<int>() << " time=" << time;
-    strategy.at("trades").push_back(std::move(order));
+    trades.push_back(std::move(order));
     simulated_fills++;
   }
   LOG_INFO() << "ApplyQuote fill check orders=" << strategy.at("orders").size()
              << " simulated_fills=" << simulated_fills << " skipped_not_touched=" << skipped_not_touched
-             << " skipped_blocked=" << skipped_blocked;
+             << " skipped_blocked=" << skipped_blocked << " skipped_duplicate=" << skipped_duplicate;
 }
 
 void ApplyQuote(Json& strategy, int cents, const std::string& time,
